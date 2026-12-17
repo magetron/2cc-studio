@@ -1,0 +1,81 @@
+"""Run python tests/verify.py after src/build.py. Standard library only."""
+from pathlib import Path
+import base64
+import gzip
+import json
+import re
+import struct
+from collections import Counter
+
+root = Path(__file__).resolve().parents[1]
+html = (root / 'index.html').read_text(encoding='utf8')
+
+
+def embedded(marker):
+    return json.JSONDecoder().raw_decode(html.split(marker,1)[1])[0]
+
+
+def parse(raw):
+    magic, version, length, n, tag = struct.unpack_from('<4sIII4s',raw)
+    assert (magic,version,length,tag)==(b'glTF',2,len(raw),b'JSON')
+    doc = json.loads(raw[20:20+n])
+    size = len(raw)-n-28
+    assert struct.unpack_from('<I4s',raw,20+n)==(size,b'BIN\0')
+    assert size==doc['buffers'][0]['byteLength']
+    for view in doc['bufferViews']:
+        assert 0<=view['byteOffset']<=size-view['byteLength']
+    for mesh in doc['meshes']:
+        for prim in mesh['primitives']:
+            pos = doc['accessors'][prim['attributes']['POSITION']]
+            normals = doc['accessors'][prim['attributes']['NORMAL']]
+            idx = doc['accessors'][prim['indices']]
+            assert pos['count']==normals['count'] and idx['count']%3==0
+            offset = n+28+doc['bufferViews'][idx['bufferView']]['byteOffset']
+            assert max(struct.unpack_from('<%dI'%idx['count'],raw,offset))<pos['count']
+    return doc
+
+
+catalogue = embedded('const library=')
+opening = embedded('function nordic(){return ')
+scene = parse(gzip.decompress(base64.b64decode(html.split("const encoded='")[1].split("'")[0])))
+export = parse((root/'studio.glb').read_bytes())
+layers = Counter(m['extras']['layer'] for m in scene['meshes'])
+assert set(catalogue)<=set(layers)
+assert not re.search(r'__[A-Z]+__',html)
+assert not re.search(r'<(?:script|img)\s[^>]*src="https?:',html)
+exported = Counter(m['extras']['layer'] for m in export['meshes'])
+expected = Counter(p['key'] for p in opening)
+for key in catalogue:
+    assert exported[key]==expected[key]*layers[key], key
+assert 'ceiling' not in exported
+for key,meta in catalogue.items():
+    if not key.startswith('stock:'):
+        continue
+    assert meta['url'].startswith('https://www.ikea.com/gb/en/p/')
+    assert base64.b64decode(meta['thumb'].split(',')[1]).startswith(b'\x89PNG')
+    xyz = [scene['accessors'][p['attributes']['POSITION']] for m in scene['meshes']
+           if m['extras']['layer']==key for p in m['primitives']]
+    for axis,field in enumerate('whd'):
+        lo=min(a['min'][axis] for a in xyz)
+        hi=max(a['max'][axis] for a in xyz)
+        assert abs(hi-lo-meta[field])<1e-5,(key,field)
+        assert abs(lo if field=='h' else (hi+lo)/2)<1e-5,(key,field)
+    assert 'price' not in meta or meta['price'].startswith('£'), key
+fit = embedded('const fitSlots=')
+for key,slot in fit.items():
+    options = [o['key'] for o in slot['options']]
+    assert options[0]=='listed' and len(set(options))==len(options), key
+    for o in slot['options']:
+        if o['ikea']:
+            assert o['url'].startswith('https://www.ikea.com/gb/en/p/') and o['price'].startswith('£'), o['key']
+        if slot['finish']:
+            assert o['thumb'].startswith('data:image/png;base64,'), o['key']
+        elif o['key']=='off':
+            assert not layers[o['layer']], o['layer']
+        else:
+            assert layers[o['layer']], o['layer']
+            assert base64.b64decode(o['thumb'].split(',')[1]).startswith(b'\x89PNG'), o['key']
+    if not slot['finish'] and slot['cat']!='overhead':
+        assert exported['fit:%s:listed'%key], key
+assert all(k.split(':')[2]=='listed' for k in exported if k.startswith('fit:'))
+print('GLB structure, placements, thumbnails, catalogue dimensions and room fittings passed.')

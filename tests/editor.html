@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<meta charset="utf-8"><title>Editor test</title>
+<!-- Serve the project folder (python -m http.server) and open /tests/editor.html after building. -->
+<pre id="out">Running…</pre>
+<script type="module">
+import {runEditorTest} from './editor-core.mjs';
+const out=document.getElementById('out');
+try{
+ const html=await (await fetch('../index.html',{cache:'no-store'})).text();
+ out.textContent='PASS '+JSON.stringify(runEditorTest(html));
+}catch(e){out.textContent='FAIL '+e.message+'\n'+e.stack}
+</script>

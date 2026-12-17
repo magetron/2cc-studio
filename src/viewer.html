@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en-GB"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2CC studio · Interior studio</title>
+<style>
+*{box-sizing:border-box} :root{--ink:#273d36;--quiet:#706e65;--paper:#faf9f5;--line:#deded5;--pine:#254e43}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.4 "Segoe UI",sans-serif;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+button,select,input{font:inherit;color:inherit;cursor:pointer;accent-color:var(--pine)}
+button,select{border:0;background:none;padding:0} button:hover,select:hover{background:#e8ebe4} button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #b3733c;outline-offset:2px}
+header,nav,.row,.tabs,.controls,.brand{display:flex;align-items:center} header{padding:16px 25px;justify-content:space-between;border-bottom:1px solid var(--line);gap:10px}
+.brand{gap:14px}.brand svg{width:39px;height:44px} h1,h2{font:normal 26px/1.16 Georgia,serif;letter-spacing:-.7px;margin:0}
+small,.label{display:block;font-weight:600;font-size:10px;letter-spacing:1.7px;text-transform:uppercase;color:var(--quiet)}
+nav,.tabs{padding:4px;border:1px solid var(--line);border-radius:10px;gap:3px;background:#efefe9}
+button{border-radius:6px;padding:8px 13px;font-weight:500;transition:background .15s}button[aria-pressed=true]{background:var(--pine);color:white}nav button{display:flex;align-items:center;justify-content:center;gap:8px;padding-inline:16px}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.5}
+main{display:flex;flex:1;min-height:0;position:relative}#stage{flex:1;position:relative;min-width:0;background:#efede6;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}#view{cursor:grab}#view:active{cursor:grabbing}#overlay{pointer-events:none}
+aside{width:288px;border-left:1px solid var(--line);padding:26px 23px 15px;overflow:auto}section{border-bottom:1px solid var(--line);padding:0 0 19px;margin-bottom:19px}
+section:last-child{border:0;padding-bottom:0}h2{font-size:21px;margin:4px 0 12px}
+.tabs button{padding:7px 3px;flex:1;font-size:13px}.row{justify-content:space-between;gap:8px;margin-top:12px}.row span{flex:1}
+label{cursor:pointer}.row input[type=checkbox]{width:17px;height:17px;margin:0}
+select{width:100%;background:#fffefa;border:1px solid #d6d6cc;padding:9px 8px;border-radius:7px}
+#rooms button{display:flex;align-items:center;justify-content:space-between;width:100%;padding:7px 4px;text-align:left;font-weight:400}
+#rooms button span{color:#76756a;font-size:12px;font-variant-numeric:tabular-nums}#rooms button:hover span{color:inherit}
+input[type=color]{width:29px;height:29px;border:0;background:none;padding:0}input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-webkit-color-swatch{border-radius:50%;border:1px solid #0002}
+.controls{position:absolute;bottom:22px;right:22px;gap:4px;padding:5px;background:#fffffbf2;box-shadow:0 3px 15px #45311c13;border-radius:10px;border:1px solid #0001}
+.controls button{line-height:1;padding:10px;font-size:17px}.controls #fit{font-size:13px}
+#guide{position:absolute;left:22px;bottom:32px;font-size:13px;color:#4d544d;pointer-events:none;background:#faf9f5de;padding:7px 11px;border-radius:6px;max-width:calc(100% - 205px)}
+#stamp{position:absolute;left:25px;top:24px;pointer-events:none;padding:7px 12px;background:#faf9f5e8;border-radius:7px;letter-spacing:.2px}
+#msg{position:absolute;top:45%;left:15%;right:15%;background:var(--paper);padding:20px;text-align:center;border-radius:10px}
+p{color:var(--quiet);font-size:12px;margin:10px 0 2px}.minor{color:var(--quiet);font-size:13px}
+#ruler{width:100%;border:1px solid var(--line);margin-top:13px}#map{width:110px;height:129px;right:18px;left:auto;top:18px;background:#fffffbea;border-radius:9px;pointer-events:none}
+[hidden]{display:none!important}
+@media(max-height:790px){aside{padding-top:17px}section{padding-bottom:12px;margin-bottom:12px}#rooms button{padding-block:4px}header{padding-block:11px}.row{margin-top:8px}h2{font-size:19px;margin-bottom:9px}}
+@media(max-width:960px){aside{width:244px;padding-inline:16px}header{padding-inline:15px}nav button{padding-inline:10px}.brand svg,nav svg{display:none}h1{font-size:22px}#guide{font-size:12px;left:12px;bottom:17px}.controls{bottom:14px;right:12px}}
+@media(max-width:740px){header{flex-wrap:wrap}nav{order:3;width:100%}nav button{flex:1}aside{position:absolute;inset:0 0 0 auto;width:min(86%,300px);background:var(--paper);box-shadow:-4px 0 20px #0001}#stamp{left:12px;top:12px}#guide{max-width:calc(100% - 160px)}}
+#design details{margin-top:12px}summary{cursor:pointer;font-weight:600;font-size:13px}#catalog label{font-size:12px;display:block;margin-top:11px}
+#catalog select{font-size:12px;padding:7px 4px;margin-top:3px}#design .row button{font-size:12px;border:1px solid #d7dbd4;flex:auto;padding:7px 3px}#notice:empty{display:none}button:disabled{color:#928f85;cursor:default}
+#rooms button{padding-block:4px}#design h2{margin-bottom:10px}#design p{line-height:1.38}
+@media(max-height:960px){aside{padding-top:14px}section{margin-bottom:13px;padding-bottom:12px}#rooms button{padding-block:3px}h2{font-size:19px;margin-bottom:8px}}
+
+:root{--paper:#fcfbf8;--pine:#194e42;--line:#e2e1d9;--quiet:#626c65;--wash:#f1f2ec}
+body{font:14px/1.4 "Segoe UI",system-ui,sans-serif}
+h1{font-size:25px}h2{font-size:22px}header{padding:12px 20px;background:var(--paper)}
+.brand svg{color:#b2663c;width:33px}.brand{gap:10px}header small{letter-spacing:1.6px}
+header .tools,.actions,.bar,.split,.picker,.smalltabs,#lookup{display:flex;align-items:center;gap:6px}
+header .tools button{padding:9px 11px}.primary,button.primary:hover:not(:disabled){background:var(--pine);color:white}
+.primary:hover{filter:brightness(1.14)}button{font-weight:500;font-size:13px}
+button:disabled{opacity:.5}button:disabled:hover{background:transparent}
+.tools svg,.actions svg{vertical-align:middle}.tools .primary{margin-left:6px}
+aside{width:clamp(328px,26vw,400px);padding:0;scrollbar-width:thin;scrollbar-gutter:stable;z-index:3}
+.bar{padding:14px 15px 0;background:var(--paper);border-bottom:1px solid var(--line)}
+.bar button{flex:1;border-bottom:3px solid transparent;border-radius:0;padding:5px 3px 12px;color:var(--quiet);font-weight:600}
+.bar button[aria-pressed=true]{color:var(--pine);background:none;border-color:var(--pine)}
+.pane{padding:17px 17px 22px}
+#layout section:last-child{margin:0}
+#picked{padding:14px;background:#e9eee6;border-radius:11px;margin-bottom:18px}
+#picked h2{margin:2px 0;font-size:20px;overflow-wrap:anywhere}
+#picked small{color:var(--pine);letter-spacing:1.2px}
+#picked .actions{margin-top:12px;gap:4px}
+#picked .actions button{background:#ffffffdf;padding:7px 5px;font-size:12px;flex:1;white-space:nowrap}
+#picked .actions button:hover{background:white;box-shadow:0 2px 5px #22332817}
+#picked .actions #remove{color:#963f28}
+#picked .split a,.card a,a{color:var(--pine);font-size:12px;text-underline-offset:3px}
+#readout{font-size:12px;color:#516456}
+#warning{font-size:12px;color:#9b411e;font-weight:600}
+#warning:not(:empty){margin-top:6px}
+#selection{max-width:64%;font-size:12px;padding:5px;border-color:#ced8cb}
+.split,.picker{justify-content:space-between}.picker{align-items:baseline}
+#category{width:116px;padding:6px 4px;font-size:12px}
+#lookup{margin:12px 0 9px}#query{background:white;cursor:text;border-radius:6px;border:1px solid #d8dbd4;padding:8px 10px;width:100%;min-width:0;font-size:13px}
+#lookup button{white-space:nowrap;color:var(--pine);border:1px solid #afc0b7;padding:8px}
+#products{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:13px}
+.card{display:flex;flex-direction:column;min-width:0;border-radius:10px;background:white;border:1px solid var(--line);overflow:hidden;transition:.14s}
+.card:hover{box-shadow:0 4px 12px #182e2012;border-color:#9aad9f}
+.card.current{border-color:var(--pine);box-shadow:0 0 0 1px var(--pine)}
+.card img{display:block;width:100%;height:95px;padding:6px 4px 2px;background:linear-gradient(140deg,#f6f4ef,#eae7de);object-fit:contain;cursor:grab;user-select:none}
+.card a,.card span{display:block;margin:0 9px}
+.card a{font-size:12px;font-weight:700;letter-spacing:.15px;margin-top:9px;text-decoration:none}
+.card a:hover{text-decoration:underline}.card span{font-size:11.5px;color:#63665e;line-height:1.5}
+.card .actions{margin-top:auto;padding:8px;gap:5px}
+.card button{background:#edf1ec;flex:1;padding:6px 0;font-size:12px;border-radius:5px}
+.card button:last-child:not(:disabled),#tableForm .primary{background:var(--pine);color:white}
+.card button:hover{filter:brightness(.94)}
+.picker h2{margin:0}.help{font-size:12px;margin:0 0 8px;color:var(--quiet)}
+#tableForm,#nudge{padding-top:9px}#nudge summary{font-weight:500;color:#30544a;font-size:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
+.grid3 label{font-size:11px}.grid3 input{cursor:text;display:block;font-size:13px;border:1px solid #bfcfc4;width:100%;padding:6px;border-radius:5px}
+#tableForm select{padding:6px 5px;font-size:12px}
+#tableForm{border-top:1px solid var(--line);margin-top:13px}#tableForm button{flex:1}
+#originals select{font-size:13px}
+#stamp{font-size:12px;font-weight:600;box-shadow:0 1px 6px #0001}#guide{font-size:12px}
+#toast{position:absolute;top:18px;left:50%;transform:translateX(-50%);background:#233d36;color:white;border-radius:9px;padding:10px 16px;font-size:13px;pointer-events:none;max-width:78%;box-shadow:0 3px 12px #0002}
+#toast:empty{display:none}
+#nudge .actions{margin-top:5px}#stage.dragging{outline:3px solid var(--pine);outline-offset:-4px}
+#view:focus{outline:none}#view:focus-visible{outline:2px solid var(--pine);outline-offset:-2px}
+#done{display:none}
+@media(max-width:1070px){header{padding:9px 12px}.tools{gap:1px!important}.tools button{padding-inline:7px!important}header .brand svg,nav svg{display:none}nav button{padding-inline:9px}h1{font-size:21px}#stamp{left:12px;top:14px}}
+@media(max-width:900px){#panel{font-size:12px}.brand small{display:none}.brand h1{font-size:19px}header{gap:5px}.pane{padding:13px}#guide{max-width:calc(100% - 180px)}}
+@media(max-width:800px){
+header{flex-wrap:wrap}nav{order:3;width:100%;padding:2px}nav button{flex:1}aside{position:absolute;inset:0 0 0 auto;width:min(92%,350px);background:var(--paper);box-shadow:-4px 0 20px #0001}#done{display:block;flex:.6;font-weight:600;color:#985532}
+#guide{left:12px;bottom:8px;max-width:calc(100% - 184px);line-height:1.2}
+#stamp{left:9px;top:10px}.controls{bottom:10px}header .tools button{font-size:12px}.brand h1{font-size:18px}}
+@media(max-width:460px){header .tools{flex:1;justify-content:flex-end}header{padding:6px 8px}.brand h1{font-size:16px}header .tools button{padding-inline:5px!important}.tools .primary{margin-left:0}#guide{font-size:11px}}
+@media(min-height:680px) and (min-width:801px){
+ #picked:not(:has(details[open])){position:sticky;top:6px;z-index:2;box-shadow:0 -8px 0 6px var(--paper),0 4px 10px #20392c0f}
+}
+#selection{max-width:68%}
+#picked #title{font-size:18px}
+#picked .split{align-items:center}
+.card .actions button[disabled]{color:#536257}
+#stage.dragging{outline-offset:-4px}
+#stage.dragging #guide{color:white;background:var(--pine)}
+#roomPane{padding:20px 17px 28px}
+#roomPane h2{margin:4px 0 12px;font-size:24px}
+#roomPane .help{margin:0;font-size:12px}
+#roomTabs{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 14px}
+#roomTabs button{font-size:12px;padding:6px 9px;border:1px solid var(--line);border-radius:14px}
+#roomTabs button[aria-pressed=true]{border-color:var(--pine)}
+#itemsHelp{margin:2px 0 9px!important}
+#splitBlock{margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;font-size:12px}
+#splitBlock .row{margin:0 0 6px}#splitBlock input[type=range]{width:100%}
+.note{font-size:12px;color:#6b5a3e;background:#f6f1e4;border-radius:7px;padding:7px 10px;margin:9px 0 0}
+#itemSlots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#itemSlots button{text-align:left;font-size:12px;line-height:1.25;padding:7px 9px;border:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
+#itemSlots button span{font-weight:400;font-size:11px;color:var(--quiet);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#itemSlots button[aria-pressed=true] span{color:#d9e6df}
+#itemSlots button.wide{grid-column:1/-1}
+.badge{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;border-radius:4px;padding:1px 5px;margin:6px 9px 0;align-self:flex-start;background:#e7ece5;color:#41594d}
+.badge.ikea{background:#fde7a6;color:#163a6b}
+.badge.generic{background:#ecebe6;color:#6d6a61}
+.bathCard .price{color:var(--ink);font-weight:600}
+#addBlock{margin:20px 0 0;padding:16px 0 0;border-top:1px solid var(--line);border-bottom:0}
+#addBlock h2{font-size:19px;margin:0}
+#addCategory{width:130px;padding:6px 4px;font-size:12px}
+#addGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:11px}
+#addGrid .bathCard button{margin:7px 9px 0;background:#edf1ec;padding:5px 0;font-size:12px}
+#bathScheme{background:#e7eee8;color:var(--pine);font-weight:600;border-color:#cdd8cd}
+#finishes{margin:11px 0 15px;padding:0 0 11px;font-size:13px}
+#finishes .split{min-height:36px}
+.bathSwatches{display:flex;gap:9px;padding:0 4px}
+.bathSwatches button{width:24px;height:24px;border-radius:50%;padding:0;box-shadow:inset 0 0 0 1px #0002}
+.bathSwatches button[aria-pressed=true]{outline:1.5px solid var(--pine);outline-offset:2px}
+.bathHead{margin:18px 0 3px}
+#roomPane .bathHead h2{margin:0;font-size:21px}
+#itemCurrent{color:var(--pine);font-size:12px;font-weight:600;text-align:right}
+#mountRow{display:block;font-size:12px;background:var(--wash);border-radius:8px;padding:9px 11px;margin-top:13px}
+#mountValue{font-weight:600}#mount{width:100%;height:12px;margin:8px 0 0}
+#itemGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:13px}
+.bathCard{position:relative;text-align:left;display:flex;flex-direction:column;background:white;border:1px solid var(--line);overflow:hidden;border-radius:9px;padding:0 0 9px;font-weight:400}
+.bathCard[aria-pressed=true],.bathCard:hover{background:#eef4ed;color:var(--pine);border-color:var(--pine)}
+.bathCard[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--pine)}
+.bathCard[aria-pressed=true]::after{content:'✓';position:absolute;top:6px;right:6px;background:var(--pine);color:white;border-radius:50%;width:19px;line-height:19px;text-align:center}
+.bathCard img{width:calc(100% - 4px);margin:2px;background:linear-gradient(140deg,#f4f1eb,#e4e1d8);height:88px;object-fit:contain;border-radius:7px 7px 0 0}
+.bathCard strong,.bathCard span{margin:5px 9px 0;font-size:12px}
+.bathCard span{font-size:11.5px;color:#5a655e;margin-top:2px}
+.bathCard.bare{grid-column:1/-1;flex-direction:row;align-items:baseline;padding:7px 3px 11px}
+.bathCard.bare span{margin-left:0}
+.bathActions{margin-top:16px}.bathActions button,#closeRoomPanel{border:1px solid var(--line);font-size:12px}
+#roomViews{position:absolute;top:15px;left:50%;transform:translateX(-50%);display:flex;gap:3px;white-space:nowrap;border-radius:9px;background:#fffefaee;box-shadow:0 3px 13px #20120814;padding:4px;z-index:1}
+#roomViews button{padding:7px 12px;font-size:12px}
+#stage:has(#roomViews:not([hidden])) #stamp{display:none}
+#stage:has(#roomViews:not([hidden])) #toast{top:64px}
+@media(min-width:801px) and (max-width:1020px){header .brand small,header nav svg{display:none}header nav button{font-size:12px;padding-inline:7px}.brand h1{font-size:18px}}
+@media(max-width:800px){#roomViews button{padding-inline:7px}#roomPane{padding:12px}nav button{font-size:12px;padding-inline:3px}#roomsTab{white-space:nowrap}
+ /* Room studio on a phone: the panel becomes a bottom sheet under the room. */
+ main:has(#roomPane:not([hidden])){flex-direction:column}
+ main:has(#roomPane:not([hidden])) aside:not([hidden]){position:relative;inset:auto;width:auto;height:54%;flex:none;border-left:0;border-top:1px solid var(--line);box-shadow:0 -4px 16px #0001}
+ main:has(#roomPane:not([hidden])):has(aside:not([hidden])) #guide{display:none}
+ main:has(#roomPane:not([hidden])):has(aside:not([hidden])) .controls{bottom:8px}
+ #roomPane h2{font-size:20px}#roomTabs{flex-wrap:nowrap;overflow-x:auto;margin-inline:-12px;padding:0 12px 4px}#roomTabs button{white-space:nowrap}
+ .bathCard img{height:74px}}
+#pad{position:absolute;right:12px;bottom:70px;display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(2,46px);gap:4px;touch-action:none;user-select:none}
+#pad[hidden]{display:none}
+#pad button{border-radius:10px;background:#fffffbf2;box-shadow:0 2px 10px #0002;font-size:17px;padding:0}
+#pad [data-k=w]{grid-column:2}#pad [data-k=arrowleft]{grid-row:2;grid-column:1}#pad [data-k=s]{grid-row:2;grid-column:2}#pad [data-k=arrowright]{grid-row:2;grid-column:3}
+</style></head>
+<body>
+<header><div class="brand"><svg viewBox="0 0 40 44"><path d="M2 11 22 2l16 7v23l-20 10-16-8zM2 11l16 7 20-9M18 18v24M9 14v-6l13 6 9-4V6M9 14v16l9 4 13-6V13M22 17v15"/></svg>
+<div><small>Interior studio &nbsp; / &nbsp; 03</small><h1>2CC studio</h1></div></div>
+<nav aria-label="View">
+<button id="orbit" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5v10l-10 5-10-5zM2 7l10 5 10-5M12 12v10"/></svg>3D view</button>
+<button id="plan"><svg viewBox="0 0 24 24"><path d="M3 3h18v18H3zM3 15h5m3 0h10M13 3v8m0 4v6"/></svg>Plan</button>
+<button id="walk"><svg viewBox="0 0 24 24"><circle cx="14" cy="4" r="2"/><path d="m6 13 2-5 5-1 3 5 4 1m-7-6-2 7 5 3 1 5M11 14l-2 5-4 3"/></svg>Walk</button><button id="roomsTab" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6"/></svg>Rooms</button></nav>
+<div class="tools"><button id="undo" title="Undo (Ctrl + Z)" aria-label="Undo" disabled><svg viewBox="0 0 24 24"><path d="M8 5 3 10l5 5M3 10h11a6 6 0 0 1 0 12"/></svg></button>
+<button id="redo" disabled title="Redo (Ctrl + Shift + Z)" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m16 5 5 5-5 5m5-5H10a6 6 0 0 0 0 12"/></svg></button>
+<button id="saveMix" class="primary">Save</button><button id="panel" aria-expanded="true">Hide panel</button></div></header>
+<main><div id="stage"><canvas id="view" tabindex="0" aria-label="Interactive 3D apartment"></canvas><canvas id="overlay"></canvas>
+<div id="roomViews" hidden></div>
+<div id="pad" hidden aria-label="Walk controls"><button data-k="w" aria-label="Walk forward">▲</button><button data-k="arrowleft" aria-label="Turn left">◀</button><button data-k="s" aria-label="Walk back">▼</button><button data-k="arrowright" aria-label="Turn right">▶</button></div><div id="stamp">Cutaway &nbsp; / &nbsp; First floor</div><div id="guide"></div>
+<div class="controls"><button id="minus" title="Zoom out" aria-label="Zoom out">−</button><button id="fit">Reset view</button><button id="plus" title="Zoom in" aria-label="Zoom in">+</button></div>
+<canvas id="map" width="220" height="258" hidden></canvas><div id="toast" role="status"></div><div id="msg">Preparing the apartment…</div></div>
+<aside id="sidebar"><div id="roomPane" class="pane" hidden>
+<div class="split"><div><small>Room studio</small><h2 id="roomTitle"></h2></div><button id="closeRoomPanel">View room</button></div>
+<div id="roomTabs" role="tablist" aria-label="Rooms"></div>
+<section id="splitBlock" hidden>
+<label class="row">Living room and kitchen as one space<input id="openPlan" type="checkbox"></label>
+<label id="splitRow"><span class="split">Kitchen ends, along the sink wall<output id="splitValue"></output></span>
+<input type="range" id="splitLine" min="150" max="500" step="1"></label>
+</section>
+<div id="bathTools"><select id="bathScheme" aria-label="Shower room designs"></select>
+<section id="finishes">
+<div class="split"><span>Feature tiles</span><div id="tileOptions" class="bathSwatches"></div></div>
+<div class="split"><span>Metalwork</span><div id="metalOptions" class="bathSwatches"></div></div>
+</section></div>
+<p class="help" id="itemsHelp">Everything in this room. Select one to see its IKEA alternatives, or click it in the view.</p>
+<div id="itemSlots"></div>
+<div class="split bathHead"><h2 id="itemTitle"></h2><span id="itemCurrent"></span></div>
+<div class="split"><p class="help" id="itemHelp">Select a design to swap it in.</p><a id="itemLink" target="_blank" rel="noopener noreferrer" hidden>IKEA UK ↗</a></div>
+<p class="note" id="itemNote" hidden></p>
+<label id="mountRow" hidden><span class="split">Mirror base above floor<output id="mountValue"></output></span>
+<input type="range" id="mount" step="1" min="106" max="156"></label>
+<div id="itemGrid"></div>
+<section id="addBlock"><div class="split"><h2>Add an IKEA piece</h2><select id="addCategory" aria-label="Category to add"></select></div><div id="addGrid"></div></section>
+<div class="split bathActions"><button id="restoreRoom">Restore saved</button><button id="exportRoom">Export flat (.glb)</button></div>
+<p>Save and restore apply to the whole flat. IKEA names, sizes and prices are from IKEA UK on 17/12/2026; shapes and colours are approximate. Check the room, door swings and services before ordering.</p>
+</div><div class="bar" id="normalTabs"><button id="browse" aria-pressed="true">Furniture</button><button id="settings" aria-pressed="false">Layout &amp; colours</button><button id="done">Done</button></div>
+<div id="furniture" class="pane">
+<div id="picked">
+<div class="split"><small>Selected</small><select id="selection" aria-label="Select a piece in the apartment" title="Select a piece in the apartment"></select></div>
+<div id="inspector">
+<div class="split"><h2 id="title"></h2><a target="_blank" rel="noopener noreferrer" id="source">IKEA ↗</a></div>
+<div id="readout"></div><div id="warning" role="status"></div>
+<div class="actions"><button id="focusPiece">Focus</button><button id="rotate" title="Rotate 90° (R)">↻ 90°</button><button id="duplicate">Copy</button><button id="remove">Remove</button></div>
+<details id="nudge"><summary>Position &amp; rotation</summary>
+<div class="grid3"><label>Across (cm)<input id="posX" type="number" step="1"></label><label>Down (cm)<input id="posZ" type="number" step="1"></label><label>Angle (°)<input id="angle" type="number" step="1"></label></div>
+<p>From the plan’s top left. Use arrow keys to move by 1 cm or Shift + arrow for 10 cm.</p></details></div>
+<p id="pickHelp" hidden>Select a piece in the view or choose one above to swap it.</p></div>
+<div class="picker"><h2>IKEA UK</h2>
+<select id="category" aria-label="Filter catalogue"><option>All pieces</option><option>Dining</option><option>Chairs</option><option>Sofas</option><option>Armchairs</option><option>Coffee</option><option>Side</option><option>Media</option><option>Rugs</option><option>Beds</option><option>Bedside</option><option>Desks</option><option>Office chairs</option></select></div>
+<div id="lookup"><input type="search" id="query" aria-label="Search catalogue" placeholder="Search name or finish"><button id="customTable">+ Custom table</button></div>
+<p class="help">Drag a picture onto the floor or use Add. Swap replaces the selected piece in place.</p>
+<form id="tableForm" hidden>
+<div class="split"><select id="shape" aria-label="Table shape"><option>Rectangular</option><option>Round</option></select><select id="finish" aria-label="Table finish"><option>Oak</option><option>Black</option></select></div>
+<div class="grid3"><label><span id="widthName">Width</span> (cm)<input id="customW" required type="number" min="30" max="320" value="100"></label><label>Depth (cm)<input id="customD" required type="number" min="30" max="220" value="65"></label><label>Height (cm)<input id="customH" required type="number" min="20" max="120" value="75"></label></div>
+<div class="actions"><button type="submit">Add table</button><button type="submit" id="customSwap" class="primary">Swap selected</button></div>
+<p>Custom sizes scale the whole model, including the legs.</p></form>
+<div id="products"></div><p id="noProducts" hidden>No matching pieces. Try another name or clear the filter.</p>
+<p>Independent scale models based on IKEA UK measurements. Select a product name to see the original. Check clearances on site.</p>
+</div>
+<div class="pane" id="layout" hidden>
+<section><small>Model</small><h2>Room layout</h2>
+<div class="tabs"><button id="furnished" aria-pressed="true">Furnished</button><button id="empty">Empty</button></div>
+<label class="row" id="wallRow">Wall height<select id="walls" style="width:115px"><option value=".92">Cutaway</option><option value=".24">Low</option><option value="2.36">Full</option></select></label>
+<label class="row">Table styling &amp; cushions<input id="styling" type="checkbox" checked></label>
+<label class="row">Fitted storage<input id="storage" type="checkbox" checked></label>
+<label class="row" id="labelRow" hidden>Room labels<input id="labels" type="checkbox" checked></label>
+<button id="ruler" aria-pressed="false">Measure on plan</button></section>
+<section id="design"><small>Furniture</small><h2>Compare layouts</h2>
+<select id="scheme" aria-label="Choose a layout">
+<option>As listed</option><option>More floor space</option><option>Relaxed evenings</option><option>Work &amp; guests</option><option>Guest bedroom</option><option selected>Light oak &amp; sage</option><option disabled>Custom mix</option></select>
+<p id="notes"></p>
+<details id="edit"><summary>Original furniture groups</summary><div id="catalog"></div><p>Sizes in cm. Bed sizes refer to mattresses. The frames add a few centimetres.</p></details>
+<div class="row"><button id="recall">Restore saved</button><button id="download">Export 3D (.glb)</button></div><p id="notice" aria-live="polite"></p></section>
+<section><small>Finishes</small><h2>Colour study</h2><select id="palette" aria-label="Colour palette">
+<option>Listing colours</option><option>Sage &amp; oak</option><option>Clay &amp; walnut</option><option>Chalk &amp; ink</option><option disabled>Custom</option></select>
+<div class="row" id="swatches"></div></section>
+<section><small>Walk through</small><div id="rooms" style="margin-top:7px"></div>
+<p>Approximate dimensions in metres. The angled wall changes the depth of both front rooms.</p></section>
+<section><small>Source notes</small><p>Based on three estate agent plans and photos. Ceiling height set to 2.36 m throughout. Check dimensions on site before ordering.</p></section>
+</div></aside></main>
+<script>
+'use strict';
+const encoded='__SCENE__',objects=__OBJECTS__,outline=__OUTLINE__;
+const $=id=>document.getElementById(id);
+function fail(err){$('msg').hidden=false;$('msg').textContent=String(err.message||err)}
+window.addEventListener('error',ev=>fail(ev.error||ev.message));
+/*SHADERS*/
+/*APP*/
+</script></body></html>

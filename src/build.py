@@ -1,0 +1,121 @@
+"""Run with Python 3.10+ to regenerate both standalone outputs."""
+import json, base64, gzip
+from pathlib import Path
+import geometry
+import model
+import styling
+import bathroom
+import pieces
+import fittings
+from catalogue import catalogue
+from thumbnails import render, swatch
+
+src = Path(__file__).resolve().parent
+root = src.parent
+def read(path):
+    return (src/path).read_text(encoding='utf-8-sig')
+
+def size_product(key,spec):
+    # Fit the overall envelope to the published size, keeping floor contact and unit normals.
+    parts=[part for (_,layer,_),part in geometry.meshes.items() if layer==key]
+    axes=list(zip(*(p for pos,_,_ in parts for p in pos)))
+    lo=list(map(min,axes));hi=list(map(max,axes))
+    base=[(lo[0]+hi[0])/2,lo[1],(lo[2]+hi[2])/2]
+    scale=[spec[k]/(b-a) for k,a,b in zip('whd',lo,hi)]
+    for pos,norm,_ in parts:
+        pos[:]=[tuple((q-o)*s for q,o,s in zip(p,base,scale)) for p in pos]
+        norm[:]=[geometry.unit(tuple(q/s for q,s in zip(n,scale))) for n in norm]
+
+for key,spec in catalogue.items():
+    size_product(key,spec)
+    spec.update(x=0,z=0,thumb=render(key))
+
+# Retain the original layouts as movable groups, each with its own pivot and blockers.
+for key,options in model.choices.items():
+    for i,label in enumerate(options['items']):
+        layer=key+':'+str(i)
+        points=[p for (_,category,_),(pos,_,_) in geometry.meshes.items() if category==layer for p in pos]
+        xs,ys,zs=zip(*points)
+        pivot=((min(xs)+max(xs))/2,(min(zs)+max(zs))/2)
+        if key=='dine': pivot=(1.345,2.637) if i==0 else (1.45,2.26)
+        if key=='work' and i<3: pivot=(1.514 if i==2 else 1.535,9.134-[.64,.52,.7][i]/2)
+        catalogue[layer]=dict(name=label.split(' · ')[0],finish=options['title'],category='Original',
+            x=round(pivot[0],4),z=round(pivot[1],4),w=round(max(xs)-min(xs),3),
+            h=round(max(ys),3),d=round(max(zs)-min(zs),3),thumb=render(layer))
+# Both exports start with exactly the same pieces, placements and finishes.
+def placed(key, x=None, z=None, a=0, slot=None):
+    spec=catalogue[key]
+    return dict(key=key, x=spec['x'] if x is None else x, z=spec['z'] if z is None else z,
+                a=a,slot=slot)
+
+opening=[
+    placed('rug:1',1.50,slot='rug'),placed('media:1',slot='media'),
+    placed('bed:1',slot='bed'),placed('work:1',slot='work'),
+    placed('stock:ash',1.80,2.14,slot='dine'),
+    placed('stock:chair',.90,2.14,-90),placed('stock:chair',2.70,2.14,90),
+    placed('stock:sage',1.41,3.405,slot='seat'),
+    placed('stock:stockholm',1.43,4.64,slot='table'),placed('stock:tray',2.63,3.43),
+    placed('bedside:0',slot='bedside')
+]
+bath_opening=dict(bathroom.listed)
+for slot,items in bathroom.options.items():
+    for spec in items:
+        if spec['key']!='off':spec['thumb']=render(spec['layer'])
+for slot in fittings.slots.values():
+    for spec in slot['options']:
+        if slot['finish']:
+            colour=spec.get('colour') or '#'+geometry.materials[slot['finish']][0]
+            spec['thumb']=swatch(colour,spec.get('kind',0))
+        elif spec['key']!='off':
+            spec['thumb']=render(spec['layer'],spec.get('turn',0))
+raw = geometry.glb()
+html=read('viewer.html').replace('/*SHADERS*/',read('shaders.js')).replace('/*APP*/',read('planner.js')+'\n'+read('viewer.js')+'\n'+read('bathroom.js')+'\n'+read('rooms.js')+'\n'+read('studio.js'))
+html=html.replace('__BATH__',json.dumps(bathroom.options,separators=(',',':')))
+html=html.replace('__BATHLISTED__',json.dumps(bathroom.listed,separators=(',',':')))
+html=html.replace('__FIT__',json.dumps(fittings.slots,separators=(',',':')))
+html=html.replace('__OPENING__',json.dumps(opening,separators=(',',':')))
+html=html.replace('__SCENE__',base64.b64encode(gzip.compress(raw,6,mtime=0)).decode())
+html=html.replace('__OBJECTS__',json.dumps(geometry.obstacles,separators=(',',':')))
+html=html.replace('__CATALOGUE__',json.dumps(catalogue,separators=(',',':')))
+html=html.replace('__CHOICES__',json.dumps(model.choices,ensure_ascii=True))
+html=html.replace('__OUTLINE__',json.dumps(model.OUTLINE))
+# Bake the default layout into the standalone GLB, excluding the ceiling.
+def export_opening():
+    from math import cos, sin, radians
+    out={}
+    for key,values in geometry.meshes.items():
+        name,layer,material=key
+        if layer in ('ceiling','sills','overhead'):continue
+        if layer.startswith('fit:'):
+            _,slot,variant,*_=layer.split(':')
+            if variant=='listed' and fittings.slots[slot]['cat']!='overhead':out[key]=values
+            continue
+        if layer.startswith('bath:'):
+            _,slot,variant,*_=layer.split(':')
+            if (slot=='shell' and variant not in ('base','light')) or bath_opening.get(slot)==variant:
+                out[key]=values
+            continue
+        if ':' not in layer:
+            out[key]=values
+            continue
+        for j,item in enumerate(opening):
+            if item['key']!=layer.replace('dress:','stock:'):continue
+            spec=catalogue[item['key']]
+            c,s=cos(radians(item['a'])),sin(radians(item['a']))
+            def spin(x,y,z):return (x*c-z*s,y,x*s+z*c)
+            def point(x,y,z):
+                u,v,w=spin(x-spec['x'],y,z-spec['z'])
+                return (u+item['x'],v,w+item['z'])
+            pos,norm,indices=values
+            out[name+' '+str(j+1),layer,material]=([point(*p) for p in pos],[spin(*n) for n in norm],indices)
+    geometry.meshes=out
+    # As listed: sand tiles on every shower-room wall, chrome metalwork.
+    for key,colour in [('Shower tile','d9cbb9'),('Limestone','d9cbb9'),('Bath metal','c5cbd1')]:
+        geometry.materials[key]=(colour,18 if key=='Shower tile' else geometry.materials[key][1],*geometry.materials[key][2:])
+    return geometry.glb()
+
+standalone=export_opening()
+(root/'index.html').write_text(html,encoding='utf-8')
+(root/'studio.glb').write_bytes(standalone)
+print('Plan area %.2f m2 | %d triangles | %d KB offline viewer' %
+      (model.AREA,sum(len(v[2]) for v in geometry.meshes.values())//3,len(html)//1024))
