@@ -152,7 +152,7 @@ function setRoomMode(){
 }
 // ---------------------------------------------------------------- furniture swaps
 const slotCategory={seat:'Sofas',dine:'Dining',table:'Coffee',rug:'Rugs',media:'Media',bed:'Beds',bedside:'Bedside',work:'Desks'};
-const singular={Dining:'Dining table',Chairs:'Chair',Sofas:'Sofa',Armchairs:'Armchair',Coffee:'Coffee table',Side:'Side table',
+const singular={Dining:'Dining table',Chairs:'Chair',Benches:'Bench',Sofas:'Sofa',Armchairs:'Armchair',Coffee:'Coffee table',Side:'Side table',
  Media:'TV unit',Rugs:'Rug',Beds:'Bed',Bedside:'Bedside table',Desks:'Desk','Office chairs':'Office chair'};
 const backed=['Sofas','Media','Beds','Bedside','Desks','Armchairs'];
 // Where each original group stands: a centre, or the middle of the back edge against a wall.
@@ -291,7 +291,8 @@ function roomRefresh(){
  $('roomTitle').textContent=room.name;
  renderTabs();
  const openArea=['kitchen','living','open'].includes(studioRoom);
- $('splitBlock').hidden=!openArea;
+ $('splitBlock').hidden=!openArea;$('layoutBlock').hidden=!openArea;
+ if(openArea)renderLayouts();
  if(openArea){
    $('openPlan').checked=split.open;$('splitRow').hidden=split.open;
    $('splitLine').value=Math.round(split.z*100);
@@ -350,7 +351,7 @@ function renderAdd(){
  }));
 }
 function setupRooms(){
- setupBath();
+ setupBath();setupLayouts();
  $('openPlan').onchange=()=>{
    const open=$('openPlan').checked;
    commit(()=>{split={...split,open}},false);

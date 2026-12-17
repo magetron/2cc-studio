@@ -10,7 +10,7 @@ for(const [l,t,r,b,k] of objects){
  if(library[k]) (legacyBoxes[k]??=[]).push({x:(l+r)/2-library[k].x,z:(t+b)/2-library[k].z,w:r-l,d:b-t});
 }
 // Default spots for new pieces, by category.
-const anchors={Dining:[1.63,2.18],Chairs:[2.25,2.2],Sofas:[1.41,3.42],Armchairs:[2.55,4.7],Coffee:[1.46,4.58],Side:[2.7,3.51],
+const anchors={Dining:[1.63,2.18],Chairs:[2.25,2.2],Benches:[1.6,3.1],Sofas:[1.41,3.42],Armchairs:[2.55,4.7],Coffee:[1.46,4.58],Side:[2.7,3.51],
  Media:[1.38,5.88],Rugs:[1.41,4.19],Beds:[5.5,3.6],Bedside:[6.42,2.5],Desks:[1.53,8.86],'Office chairs':[1.53,8.3]};
 function makePiece(key,x,z,a=0,slot=null){
  const m=library[key];
@@ -78,6 +78,9 @@ function touchGuide(){
 }
 const roomName=(x,z)=>z>6.22?(x<2.51?'Office':z>7.27&&x<4.4?'Shower':'Hall'):x>6.69?'Wardrobe':x>3.55?'Bedroom':
  split.open?'Living / kitchen':z<split.z?'Kitchen':'Living room';
+// Chairs and benches may slide under a dining table.
+const seating=it=>['Chairs','Benches'].includes(library[it.key].category);
+const tucks=(a,b)=>seating(a)&&library[b.key].category==='Dining'||seating(b)&&library[a.key].category==='Dining';
 function conflicts(it,list,storage=true,decor=true){
  const boxes=footprints(it);
  for(const b of boxes){
@@ -94,7 +97,7 @@ function conflicts(it,list,storage=true,decor=true){
    }
  }
  if(!isRug(it))for(const p of list){
-   if(p===it||isRug(p))continue;
+   if(p===it||isRug(p)||tucks(it,p))continue;
    if(footprints(p).some(b=>boxes.some(a=>crosses(a,b))))return 'Overlaps '+library[p.key].name;
  }
  return '';

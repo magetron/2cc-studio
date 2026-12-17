@@ -6,6 +6,7 @@ import model
 import styling
 import bathroom
 import pieces
+import dining
 import fittings
 from catalogue import catalogue
 from thumbnails import render, swatch
@@ -69,7 +70,7 @@ for slot in fittings.slots.values():
         elif spec['key']!='off':
             spec['thumb']=render(spec['layer'],spec.get('turn',0))
 raw = geometry.glb()
-html=read('viewer.html').replace('/*SHADERS*/',read('shaders.js')).replace('/*APP*/',read('planner.js')+'\n'+read('viewer.js')+'\n'+read('bathroom.js')+'\n'+read('rooms.js')+'\n'+read('studio.js'))
+html=read('viewer.html').replace('/*SHADERS*/',read('shaders.js')).replace('/*APP*/',read('planner.js')+'\n'+read('viewer.js')+'\n'+read('bathroom.js')+'\n'+read('rooms.js')+'\n'+read('layouts.js')+'\n'+read('studio.js'))
 html=html.replace('__BATH__',json.dumps(bathroom.options,separators=(',',':')))
 html=html.replace('__BATHLISTED__',json.dumps(bathroom.listed,separators=(',',':')))
 html=html.replace('__FIT__',json.dumps(fittings.slots,separators=(',',':')))

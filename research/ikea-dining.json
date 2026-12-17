@@ -1,0 +1,219 @@
+[
+  {
+    "id": "norden-gateleg-table-birch",
+    "role": "gateleg dining table (folds to 26 cm; small day to day, opens for guests)",
+    "found": true,
+    "substitute": false,
+    "url": "https://www.ikea.com/gb/en/p/norden-gateleg-table-birch-90423887/",
+    "heading": "NORDEN Gateleg table, birch, 26/89/152x80 cm",
+    "colour": "birch",
+    "price": "£249",
+    "dims_verbatim": [
+      "Length: 89 cm",
+      "Min. length: 26 cm",
+      "Max. length: 152 cm",
+      "Width: 80 cm",
+      "Height: 74 cm"
+    ],
+    "w_cm": 152,
+    "d_cm": 80,
+    "h_cm": 74,
+    "look": "Rectangular gateleg (drop-leaf) table in solid birch with tinted clear acrylic lacquer, natural light birch colour throughout (table top, drop-leaves, drawer fronts and underframe). A narrow fixed centre section holds 6 drawers under the table top; a drop-leaf on each side folds down when not needed and is held up by a gate leg when raised. Plain, straight Scandinavian lines.",
+    "notes": "Folded, both leaves down: 'Min. length: 26 cm'. One leaf up: 89 cm (the page lists it only as 'Length: 89 cm'; assumption that this is the one-leaf state, from the 26/89/152 heading). Fully open: 'Max. length: 152 cm' (= w_cm). Seats as stated on the page: 'Seats 2-4.' and 'Table with drop-leaves seats 2-4'. The page does not say it seats 6. Page also shows '£199.20 for IKEA Family members - in store only' (offer valid 02 Nov until 20 Dec). Article 904.238.87. The page says it works well with FRÖSVI folding chairs."
+  },
+  {
+    "id": "alhult-extendable-table-beige-brown",
+    "role": "extendable dining table, 120 cm closed (substitute for EKEDALEN 120/180)",
+    "found": true,
+    "substitute": true,
+    "url": "https://www.ikea.com/gb/en/p/alhult-extendable-table-beige-brown-60597921/",
+    "heading": "ÅLHULT Extendable table, beige/brown, 120/170x80 cm",
+    "colour": "beige/brown",
+    "price": "£149",
+    "dims_verbatim": [
+      "Height: 75 cm",
+      "Max. length: 170 cm",
+      "Min. length: 120 cm",
+      "Width: 80 cm"
+    ],
+    "w_cm": 120,
+    "d_cm": 80,
+    "h_cm": 75,
+    "look": "Rectangular extendable dining table with an ash-veneer top, stained beige/brown and finished with tinted clear lacquer so the ash grain shows. Legs (ash veneer over particleboard) and underframe (solid wood/ash veneer) are stained and lacquered too; the colour name is 'beige/brown' (assumption: lighter top, browner legs, check the product photo). Leg count not stated on the page (assume one leg at each corner). One extension leaf; per the page it 'increases the overhang at each end', so the top gets longer at both short ends.",
+    "notes": "EKEDALEN extendable table is not sold on IKEA UK: the GB URLs for EKEDALEN 120/180 articles 70340807, 40340804, 70340812 (and 90340774) redirect to the EKEDALEN series page, whose HTML contains no EKEDALEN product links, 50340808 and 30340809 redirect to the general products page, and IKEA UK search lists EKEDALEN as retired. ÅLHULT is the closest current IKEA UK rectangular extendable table that is 120 cm closed and 80 cm deep, but it extends to 170 cm, not 180. Closed 'Min. length: 120 cm', extended 'Max. length: 170 cm'. Seats as stated: 'Seats 4-6.' and 'Easily extends from seating 4-6'. No oak or white finish on this page: colours are beige/brown and black/brown (the black/brown page, article 206.007.89, shows £149 and the same measurements). Page also shows '£119.20 for IKEA Family members - in store only' (02 Nov until 20 Dec). Article 605.979.21."
+  },
+  {
+    "id": "skansnas-extendable-table-light-beech",
+    "role": "round extendable dining table 115/170",
+    "found": true,
+    "substitute": false,
+    "url": "https://www.ikea.com/gb/en/p/skansnaes-extendable-table-light-beech-veneer-30563220/",
+    "heading": "SKANSNÄS Extendable table, light beech/veneer, 115/170 cm",
+    "colour": "light beech/veneer",
+    "price": "£499",
+    "dims_verbatim": [
+      "Diameter: 115 cm",
+      "Height: 75 cm",
+      "Max. length: 170 cm"
+    ],
+    "w_cm": 115,
+    "d_cm": 115,
+    "h_cm": 75,
+    "look": "Round dining table, 115 cm across, in light-stained beech: extra-thick beech veneer top with solid wood edges, breadboard ends with cross-grain pattern and smooth rounded corners, on beech legs; tinted clear lacquer. A self-storing butterfly leaf hidden under the top extends it to 170 cm long.",
+    "notes": "Page shows 'Last chance to buy' with the £499 price (assumption: this finish is being discontinued). Closed: 'Diameter: 115 cm' (w = d = diameter). Extended: 'Max. length: 170 cm'; width when extended is not listed (assumption: stays 115 cm). Seats as stated: 'Seats 4-6.' and 'The hidden leaf easily extends seating from 4 to 6'. '1 self-storing, integrated butterfly extension leaf included.' The same table in brown beech/veneer (article 705.632.37) shows £699, same measurements, with an IKEA Family in-store price of £559.20 and no last-chance label. Article 305.632.20."
+  },
+  {
+    "id": "rosentorp-extendable-table-round-white",
+    "role": "round extendable dining table 110/155 (substitute for INGATORP)",
+    "found": true,
+    "substitute": true,
+    "url": "https://www.ikea.com/gb/en/p/rosentorp-extendable-table-white-80568239/",
+    "heading": "ROSENTORP Extendable table, white, 110/155 cm",
+    "colour": "white",
+    "price": "£349",
+    "dims_verbatim": [
+      "Diameter: 110 cm",
+      "Max. length: 155 cm",
+      "Height: 75 cm"
+    ],
+    "w_cm": 110,
+    "d_cm": 110,
+    "h_cm": 75,
+    "look": "Round white extendable table with a traditional look: round melamine-foil top on a central pedestal base with 4 solid wood legs, all painted white. A self-storing butterfly leaf turns the round top into an oval when extended.",
+    "notes": "INGATORP is not sold on IKEA UK: GB URLs for INGATORP extendable table 40217069 (white) and 80217072 (black) redirect to the INGATORP series page, 90222407 redirects to the general products page, and IKEA UK search lists INGATORP as retired. ROSENTORP is the same size and role (round, 110/155, white or black). Closed: 'Diameter: 110 cm' (w = d = diameter). Extended: 'Max. length: 155 cm'; the page says 'When extended, the round table transforms into an oval shape'. Seats as stated: 'Seats 4-6.' and 'The hidden leaf easily extends seating from 4 to 6'. '1 self-storing, integrated butterfly extension leaf included.' Also in black (article 605.682.64, £349, same measurements). Page also shows '£279.20 for IKEA Family members - in store only' (02 Nov until 20 Dec). Article 805.682.39."
+  },
+  {
+    "id": "vihals-extendable-table-white",
+    "role": "extendable dining table 120/180 (substitute for VANGSTA)",
+    "found": true,
+    "substitute": true,
+    "url": "https://www.ikea.com/gb/en/p/vihals-extendable-table-white-20589777/",
+    "heading": "VIHALS Extendable table, white, 120/180x74 cm",
+    "colour": "white",
+    "price": "£99",
+    "dims_verbatim": [
+      "Min. length: 120 cm",
+      "Max. length: 180 cm",
+      "Width: 74 cm",
+      "Height: 75 cm"
+    ],
+    "w_cm": 120,
+    "d_cm": 74,
+    "h_cm": 75,
+    "look": "Plain rectangular white table: melamine-foil particleboard top with plastic edging on powder-coated steel legs and side rails (product colour white). The legs stay at the corners of the top even when extended, and the extra leaf is stored under the top. Clean, minimalist look.",
+    "notes": "VANGSTA is not sold on IKEA UK: the GB URLs tried (vangsta 30361566, 90420153, 10420152) redirect to category pages and IKEA UK search lists VANGSTA as retired. VIHALS is the current IKEA UK 120/180 extendable table. Closed 'Min. length: 120 cm', extended 'Max. length: 180 cm'. The heading says '120/180x74 cm' and the page lists 'Width: 74 cm' and 'Height: 75 cm'. Seats as stated: 'Seats 4-6.' '1 extension leaf included.' Page also shows '£79.20 for IKEA Family members - in store only' (02 Nov until 20 Dec). Article 205.897.77."
+  },
+  {
+    "id": "alhult-bench-beige-brown",
+    "role": "dining bench (substitute for EKEDALEN/LISABO/NORRÅKER/INGOLF bench)",
+    "found": true,
+    "substitute": true,
+    "url": "https://www.ikea.com/gb/en/p/alhult-bench-beige-brown-60603093/",
+    "heading": "ÅLHULT Bench, beige/brown, 103x36 cm",
+    "colour": "beige/brown",
+    "price": "£70",
+    "dims_verbatim": [
+      "Height: 45 cm",
+      "Length: 103 cm",
+      "Width: 36 cm"
+    ],
+    "w_cm": 103,
+    "d_cm": 36,
+    "h_cm": 45,
+    "look": "Simple backless rectangular bench with a stained ash-veneer seat and tinted clear lacquer, on a solid wood/ash-veneer underframe and legs; colour name 'beige/brown'. Same series and colour name as the ÅLHULT extendable table; the page says to pair it with the ÅLHULT table and chairs.",
+    "notes": "None of the benches named in the task is on IKEA UK: EKEDALEN bench GB URLs (10341032, 40340762) redirect to the EKEDALEN series page and 30582285 to the general products page; IKEA UK search lists NORRÅKER as retired; no LISABO or INGOLF bench appears in IKEA UK search results. Seat count not stated on the page. The page says it 'can be tucked away under the table'. Also offered in black/brown (variant link on the page; not fetched). Article 606.030.93."
+  },
+  {
+    "id": "skogsta-bench-with-storage-acacia",
+    "role": "dining bench with lower shelf (substitute for the named benches)",
+    "found": true,
+    "substitute": true,
+    "url": "https://www.ikea.com/gb/en/p/skogsta-bench-with-storage-acacia-black-10593807/",
+    "heading": "SKOGSTA Bench with storage, acacia/black, 120 cm",
+    "colour": "acacia/black",
+    "price": "£125",
+    "dims_verbatim": [
+      "Length: 120 cm",
+      "Width: 46 cm",
+      "Height: 45 cm",
+      "Tested for: 110 kg"
+    ],
+    "w_cm": 120,
+    "d_cm": 46,
+    "h_cm": 45,
+    "look": "Rectangular backless bench in solid acacia: natural brown acacia seat board with clear lacquer, on black-painted solid acacia legs and rails, with a black lower shelf for storage between the legs.",
+    "notes": "Seats as stated: 'Seats 2-3.' The page says it can be 'used as a dining bench, hallway piece, or in the bedroom'. Also lists 'Tested for: 110 kg'. At 120 cm long and 46 cm deep it is wider front-to-back than ÅLHULT; whether it slides fully under a given table depends on that table's leg spacing (not checked). Substitute for the named benches (see the ÅLHULT bench note). Article 105.938.07."
+  },
+  {
+    "id": "froesvi-folding-chair-beech",
+    "role": "folding chair, wooden (substitute for TERJE beech)",
+    "found": true,
+    "substitute": true,
+    "url": "https://www.ikea.com/gb/en/p/froesvi-folding-chair-beech-70534315/",
+    "heading": "FRÖSVI Folding chair, beech",
+    "colour": "beech",
+    "price": "£20",
+    "dims_verbatim": [
+      "Tested for: 110 kg",
+      "Width: 44 cm",
+      "Depth: 51 cm",
+      "Height: 77 cm",
+      "Seat width: 38 cm",
+      "Seat depth: 33 cm",
+      "Seat height: 46 cm"
+    ],
+    "w_cm": 44,
+    "d_cm": 51,
+    "h_cm": 77,
+    "look": "Folding chair in solid natural beech: slatted seat, back described in an image caption as a 'circular back', two metal hinges so it folds flat, and a hole for hanging the chair on a wall (the page text puts the hole in the back in one line and in the seat in another). Comes pre-assembled.",
+    "notes": "TERJE is not sold on IKEA UK: the GB TERJE beech URL (00162219) redirects to the general products page and IKEA UK search lists TERJE as retired. FRÖSVI is the current solid-beech folding chair with a hanging hole. Folded thickness is not listed on the page (no folded dimension). The page says 'The hole in the seat allows you to hang it on the wall' but names no hook product, and its accessories list shows benches and a chair pad only, so no wall hook was recorded. Also in white (article 805.343.29, £20) and black. Page also shows '£16 for IKEA Family members - in store only' (02 Nov until 20 Dec). Article 705.343.15."
+  },
+  {
+    "id": "vihals-folding-chair-white",
+    "role": "folding chair, plastic and steel (substitute for NISSE)",
+    "found": true,
+    "substitute": true,
+    "url": "https://www.ikea.com/gb/en/p/vihals-folding-chair-white-30569104/",
+    "heading": "VIHALS Folding chair, white",
+    "colour": "white",
+    "price": "£15",
+    "dims_verbatim": [
+      "Width: 43 cm",
+      "Depth: 47 cm",
+      "Height: 80 cm",
+      "Seat width: 39 cm",
+      "Seat depth: 41 cm",
+      "Seat height: 45 cm",
+      "Tested for: 110 kg"
+    ],
+    "w_cm": 43,
+    "d_cm": 47,
+    "h_cm": 80,
+    "look": "Lightweight folding chair with a slim powder-coated steel frame and a shaped polypropylene seat and back, all white. Minimalist; folds for storage.",
+    "notes": "NISSE is not sold on IKEA UK: GB NISSE URLs tried (30115066, 10115067, 90282383) redirect to category pages and IKEA UK search lists NISSE as retired. VIHALS is the closest current plastic-and-steel folding chair. Folded thickness is not listed on the page. Page labels it 'New'. Also in black and green (variant links on the page; not fetched). Page also shows '£12 for IKEA Family members - in store only' (02 Nov until 20 Dec). Article 305.691.04."
+  },
+  {
+    "id": "gunde-folding-chair-black",
+    "role": "folding chair, budget",
+    "found": true,
+    "substitute": false,
+    "url": "https://www.ikea.com/gb/en/p/gunde-folding-chair-black-00217797/",
+    "heading": "GUNDE Folding chair, black",
+    "colour": "black",
+    "price": "£12",
+    "dims_verbatim": [
+      "Tested for: 100 kg",
+      "Width: 41 cm",
+      "Depth: 45 cm",
+      "Height: 78 cm",
+      "Seat width: 37 cm",
+      "Seat depth: 34 cm",
+      "Seat height: 45 cm"
+    ],
+    "w_cm": 41,
+    "d_cm": 45,
+    "h_cm": 78,
+    "look": "Folding chair with a galvanised steel frame (silver) and black polypropylene seat and back. A cut-out handle in the backrest is for carrying and hanging the chair on a wall; it locks in the open position.",
+    "notes": "Folded thickness is not listed on the page. No other colour option shown on the page. The page says 'Hang in it on a wall' but names no hook product. Page also shows '£9.60 for IKEA Family members - in store only' (02 Nov until 20 Dec). Article 002.177.97."
+  }
+]

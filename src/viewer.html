@@ -120,6 +120,20 @@ header{flex-wrap:wrap}nav{order:3;width:100%;padding:2px}nav button{flex:1}aside
 #itemsHelp{margin:2px 0 9px!important}
 #splitBlock{margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;font-size:12px}
 #splitBlock .row{margin:0 0 6px}#splitBlock input[type=range]{width:100%}
+#layoutBlock{margin:0 0 16px;padding:10px 12px;border:1px solid var(--line);border-radius:9px}
+#layoutBlock h3{font-size:14px;margin:0}#layoutBlock h4{font-size:12px;margin:12px 0 4px}#layoutBlock h4 span{font-weight:400;color:var(--quiet)}
+#layoutBlock .help{margin:6px 0 8px}
+#partyTabs button{font-size:12px;padding:4px 9px}#partyTabs button:disabled{opacity:.45}
+#layoutCards{display:grid;gap:6px}
+.layoutCard{display:flex;flex-direction:column;gap:3px;text-align:left;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:12px;line-height:1.3}
+.layoutCard span{font-weight:400;color:var(--quiet)}.layoutCard .price{color:var(--pine);font-size:11px}
+.layoutCard[aria-pressed=true]{border-color:var(--pine);box-shadow:inset 0 0 0 1px var(--pine);background:#f3f7f4;color:var(--ink)}
+.layoutCard[aria-pressed=true] span{color:var(--quiet)}.layoutCard[aria-pressed=true] .price{color:var(--pine)}
+#spaceCheck{margin:0;display:grid;gap:4px;font-size:12px}
+#spaceCheck .check{display:flex;justify-content:space-between;gap:8px;align-items:baseline;padding-left:13px;position:relative}
+#spaceCheck .check:before{content:'';position:absolute;left:0;top:5px;width:7px;height:7px;border-radius:50%;background:#c9c3b6}
+#spaceCheck .good:before{background:#3d8a5f}#spaceCheck .tight:before{background:#d49a2a}#spaceCheck .poor:before{background:#c0452f}
+#spaceCheck dt{margin:0}#spaceCheck .aim{display:block;color:var(--quiet);font-size:11px}#spaceCheck dd{margin:0;font-weight:600;white-space:nowrap}
 .note{font-size:12px;color:#6b5a3e;background:#f6f1e4;border-radius:7px;padding:7px 10px;margin:9px 0 0}
 #itemSlots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 #itemSlots button{text-align:left;font-size:12px;line-height:1.25;padding:7px 9px;border:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
@@ -198,6 +212,14 @@ header{flex-wrap:wrap}nav{order:3;width:100%;padding:2px}nav button{flex:1}aside
 <label id="splitRow"><span class="split">Kitchen ends, along the sink wall<output id="splitValue"></output></span>
 <input type="range" id="splitLine" min="150" max="500" step="1"></label>
 </section>
+<section id="layoutBlock" hidden>
+<div class="split"><h3>Dining layouts</h3><div id="partyTabs" class="smalltabs" role="group" aria-label="Setup">
+<button type="button" data-mode="everyday">Everyday</button><button type="button" data-mode="guests">Guests</button></div></div>
+<p class="help">Ways to seat six. Pick one, then switch between the everyday setup and the guest-night setup.</p>
+<div id="layoutCards"></div>
+<h4>Space check <span>for what is in the room now</span></h4>
+<dl id="spaceCheck"></dl>
+</section>
 <div id="bathTools"><select id="bathScheme" aria-label="Shower room designs"></select>
 <section id="finishes">
 <div class="split"><span>Feature tiles</span><div id="tileOptions" class="bathSwatches"></div></div>
@@ -227,7 +249,7 @@ header{flex-wrap:wrap}nav{order:3;width:100%;padding:2px}nav button{flex:1}aside
 <p>From the plan’s top left. Use arrow keys to move by 1 cm or Shift + arrow for 10 cm.</p></details></div>
 <p id="pickHelp" hidden>Select a piece in the view or choose one above to swap it.</p></div>
 <div class="picker"><h2>IKEA UK</h2>
-<select id="category" aria-label="Filter catalogue"><option>All pieces</option><option>Dining</option><option>Chairs</option><option>Sofas</option><option>Armchairs</option><option>Coffee</option><option>Side</option><option>Media</option><option>Rugs</option><option>Beds</option><option>Bedside</option><option>Desks</option><option>Office chairs</option></select></div>
+<select id="category" aria-label="Filter catalogue"><option>All pieces</option><option>Dining</option><option>Chairs</option><option>Benches</option><option>Sofas</option><option>Armchairs</option><option>Coffee</option><option>Side</option><option>Media</option><option>Rugs</option><option>Beds</option><option>Bedside</option><option>Desks</option><option>Office chairs</option></select></div>
 <div id="lookup"><input type="search" id="query" aria-label="Search catalogue" placeholder="Search name or finish"><button id="customTable">+ Custom table</button></div>
 <p class="help">Drag a picture onto the floor or use Add. Swap replaces the selected piece in place.</p>
 <form id="tableForm" hidden>

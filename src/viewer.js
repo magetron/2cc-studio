@@ -78,11 +78,12 @@ function drawMeshes(u,cut,depthOnly,reflection=false){
  const room=mode==='room'&&!inBath(),near=depthOnly?new Set():nearWalls();
  function drawPart(item,it=null,id=0){
    const c=item.category;
-   if(depthOnly&&['ceiling','overhead','windows','sills'].includes(c))return;
+   // Fittings follow the rules of the layer they stand in for (storage, upper, ...).
+   const rule=isFit(c)?fitSlots[c.split(':')[1]].cat:c;
+   if(depthOnly&&['ceiling','overhead','windows','sills'].includes(rule))return;
    let low=10;
    if(near.has(item.side)){
      // The wall nearest the camera is cut away; anything above the cut goes with it.
-     const rule=isFit(c)?fitSlots[c.split(':')[1]].cat:c;
      if(hideNear.includes(rule)||item.minY>NEAR_CUT)return;
      low=NEAR_CUT;
    }
@@ -95,7 +96,7 @@ function drawMeshes(u,cut,depthOnly,reflection=false){
    }
    gl.uniform1f(u.elevate,bathOffset(c));
    gl.uniform1f(u.cut,room?low:(c==='walls'||(c.startsWith('bath:shell:')&&!c.endsWith('floor')))&&cut<2.36?cut:10);
-   gl.uniform1f(u.shrink,cut<2.36&&['storage','doors','trim','tall'].includes(c)?(c==='trim'?cut/2.42:c==='doors'?cut/2.7:max(.32,cut/2.36)):1);
+   gl.uniform1f(u.shrink,cut<2.36&&['storage','doors','trim','tall'].includes(rule)?(rule==='trim'?cut/2.42:rule==='doors'?cut/2.7:max(.32,cut/2.36)):1);
    gl.bindVertexArray(item.vao);gl.drawElements(gl.TRIANGLES,item.count,gl.UNSIGNED_INT,item.start);
  }
  const glass=[];

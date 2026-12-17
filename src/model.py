@@ -97,6 +97,8 @@ def wall(label,start,length,angle=0,depth=.15,gaps=(),outside=False):
             group(label+' | door frame','trim',start,angle)
             for x in [a-.025,b+.025]:
                 box('Joinery',x,1.035,-depth/2,.065,2.07,depth+.038)
+            # The frame head goes with the wall above the door, so cut-away views drop both.
+            group(label+' | door head','lintel',start,angle)
             box('Joinery',(a+b)/2,2.066,-depth/2,w+.12,.068,depth+.038)
             continue
         sill,n=spec
@@ -248,7 +250,8 @@ for i in range(4):
     box('Chrome',x+.22,y+.025,.354,.375,.009,.022)
 group('Kitchen | oven and fridge','tall',(0,0),A)
 for x in (2.345,2.945):
-    solid(x,.02,x+.602,.609)
+    # Narrow strips keep the axis-aligned blockers close to the angled fronts.
+    for i in range(4): solid(x+i*.1505,.02,x+(i+1)*.1505,.609)
     block('Shadow',x,.015,x+.598,.56,0,.11)
     block('Cabinets',x,.009,x+.598,.599,.11,2.343)
     for bottom,top in ([(.11,.68),(.69,1.22),(1.23,1.64),(1.65,2.34)] if x<2.9 else [(.11,.784),(.791,2.34)]):

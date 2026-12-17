@@ -61,7 +61,7 @@ return {window,innerWidth,devicePixelRatio,document,localStorage,Option,$,Resize
 function exercise(){
 let count=0;
 function check(b,t){if(!b)throw Error(t);count++}
-check($('products').children.length===49,'catalogue');
+check($('products').children.length===62,'catalogue');
 check(pieces.every(p=>!conflicts(p,pieces)),'initial clearance');
 const card=k=>$('products').children.find(c=>c.dataset.key==='stock:'+k);
 const clickSwap=k=>card(k).querySelector('.replace').click();
@@ -72,10 +72,11 @@ resize();draw(1);
 for(const key of stockKeys.filter(k=>library[k].category==='Dining')){
  clickSwap(key.slice(6));draw(2);
  check(current.key===key&&current.x===1.8&&current.z===2.14&&pieces.length===11,'swap '+key);
- check(!warning(),'overlap '+key);
+ // Long tables are for the dining layouts; in the kitchen corner they are expected to clash.
+ if(library[key].w<=1.25&&library[key].d<=1.1)check(!warning(),'overlap '+key);
 }
 $('rotate').click();clickSwap('oak');check(current.a===90,'angle');
-$('undo').click();check(current.key==='stock:pine','undo');$('redo').click();check(current.key==='stock:oak','redo');
+$('undo').click();check(current.key===stockKeys.filter(k=>library[k].category==='Dining').at(-1),'undo');$('redo').click();check(current.key==='stock:oak','redo');
 $('saveMix').click();$('remove').click();check(!current&&pieces.length===10,'remove');
 $('recall').click();check(current.a===90&&pieces.length===11,'restore');
 clickAdd('tray');check(current.key==='stock:tray'&&!warning()&&pieces.length===12,'add');
@@ -183,6 +184,25 @@ $('splitLine').value='180';$('splitLine').oninput();$('splitLine').onchange();
 check(fitRoom(fitSlots['light-kitchen'])==='living'&&fitRoom(fitSlots.fronts)==='kitchen','fittings follow split');
 $('undo').click();$('undo').click();check(split.z===2.88,'undo split');
 const saved=snapshot();saved.split={open:'yes',z:99};restore(saved);check(!split.open&&split.z===5,'split validation');
+restore(starting);
+// Dining layouts: each seats four day to day and six on a guest night, with nothing overlapping.
+enterRoom('living');
+const before=pieceSignature(pieces.filter(inOpenArea));
+check(spaceCheck().seats===2&&currentLayout()?.id==='now','layout as now');
+for(const l of LAYOUTS.filter(l=>l.id!=='now'))for(const m of ['everyday','guests']){
+ applyLayout(l.id,m);
+ const r=spaceCheck(),here=pieces.filter(inOpenArea);
+ check(here.every(p=>!conflicts(p,pieces)),'layout clearance '+l.id+' '+m);
+ check(r.seats>=(m==='guests'?6:4)&&!r.swing,'layout seats '+l.id+' '+m);
+ check(r.kitchen>=.85&&r.route>=.6&&r.chairs>=.5,'layout space '+l.id+' '+m+' '+JSON.stringify(r));
+ check(currentLayout()?.id===l.id&&currentLayout().mode===m&&studioRoom==='open','layout match '+l.id+' '+m);
+}
+applyLayout('long','everyday');
+switchParty('guests');
+check(currentLayout()?.mode==='guests'&&library[pieces.find(isTable).key].w>1.6,'guest night button');
+check(shoppingList(LAYOUTS[1]).some(i=>i.name.startsWith('FRÖSVI'))&&shoppingList(LAYOUTS[0]).length===0,'shopping list');
+while(previous.length&&pieceSignature(pieces.filter(inOpenArea))!==before)$('undo').click();
+check(pieceSignature(pieces.filter(inOpenArea))===before,'undo layouts');
 restore(starting);
 enterRoom('shower');chooseItem('bath:screen');
 $('itemGrid').children.find(c=>c.dataset.key==='oppejen').click();
