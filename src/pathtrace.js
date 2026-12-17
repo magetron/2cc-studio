@@ -21,8 +21,9 @@ function ptSupported(){
  return pt.ok;
 }
 function ptActive(){return hd&&fullSize&&mode==='walk'&&sceneReady&&ptSupported()}
-// The baked light grid removes most of the noise, so fewer samples are needed.
-function ptTarget(){return touchScreen()?48:64}
+// The baked light grid holds the second bounce and the window and lamp light it
+// carries, so the image is clean after about 20 samples.
+function ptTarget(){return touchScreen()?16:20}
 function ptPixelBudget(){return touchScreen()?1e6:2.4e6}
 // Roughness and metalness for each finish. Painted plaster and fabric are matt.
 function ptParams(m){
@@ -41,7 +42,7 @@ float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 `;
 // Scene, lights and the baked light grid, shared by the tracer and the bake.
 const ptSceneGLSL=`
-uniform sampler2D triTex,nodeTex,matTex,garden,probeR,probeG,probeB,probeVis0,probeVis1;
+uniform sampler2D triTex,nodeTex,matTex,garden,probeR,probeG,probeB,probeS,probeVis0,probeVis1;
 uniform vec3 sunDir,sunLight;
 uniform float envGain,envGrey,sunCos;
 uniform vec3 envTint;
@@ -197,16 +198,17 @@ vec3 sampleLight(int cat,vec3 x,vec3 n,out vec3 dir,out float dist){
  float pick=rnd()*total;int j=lampCount-1;
  for(int i=0;i<12;i++){if(i>=lampCount)break;if(pick<weights[i]){j=i;break;}pick-=weights[i];}
  vec3 s=lampBox[j].xyz+lampSize[j].xyz*(vec3(rnd(),rnd(),rnd())-.5),d=s-x;
- float l2=dot(d,d),l=sqrt(l2);dir=d/l;dist=max(.001,l-lampBox[j].w);
+ // Stop a few centimetres short of the bulb, so the ray skips the fitting's own arms.
+ float l2=dot(d,d),l=sqrt(l2);dir=d/l;dist=max(.001,l-lampBox[j].w-.04);
  return lampPower[j].rgb*total/(weights[j]*(l2+.01));
 }
-// Light reflected by the room's surfaces, but not light straight from the sun,
-// the windows or the lamps. Interpolated from the baked probes that can see the
-// point: each probe stores how far it can see along each axis.
-vec3 cached(vec3 p,vec3 n){
+// Light from the room's surfaces, the windows and the lamps, but not straight from
+// the sun: that is the fraction of the sun the nearby probes see, in sun. Interpolated
+// from the baked probes that can see the point: each stores how far it sees along each axis.
+vec3 cached(vec3 p,vec3 n,out float sun){
  vec3 q=p+n*.07,g=(q-gridLo)/gridStep-.5;
  ivec3 b=ivec3(floor(g));vec3 f=g-vec3(b);
- vec3 sum=vec3(0);float ws=0.;
+ vec3 sum=vec3(0);float ws=0.;sun=0.;
  for(int i=0;i<8;i++){
    ivec3 o=ivec3(i&1,(i>>1)&1,i>>2),c=clamp(b+o,ivec3(0),gridN-1);
    ivec2 t=ivec2(c.x,c.y+gridN.y*c.z);
@@ -219,9 +221,12 @@ vec3 cached(vec3 p,vec3 n){
    float w=(w3.x*w3.y*w3.z+1e-4)*(seen?1.:.01)*(front*front+.02);
    vec4 r=texelFetch(probeR,t,0),gg=texelFetch(probeG,t,0),bb=texelFetch(probeB,t,0);
    sum+=max(vec3(r.x+2.*dot(r.yzw,n),gg.x+2.*dot(gg.yzw,n),bb.x+2.*dot(bb.yzw,n)),vec3(0))*w;ws+=w;
+   sun+=texelFetch(probeS,t,0).x*w;
  }
+ sun=ws>0.?sun/ws:0.;
  return ws>0.?PI*sum/ws:vec3(0);
 }
+vec3 capped(vec3 c,float m){float l=lum(c);return l>m?c*(m/l):c;}
 vec3 sphere(){float z=1.-2.*rnd(),r=sqrt(max(0.,1.-z*z)),phi=6.2831853*rnd();return vec3(r*cos(phi),z,r*sin(phi));}
 vec3 hitNormal(int id,vec3 d,out bool back){
  vec3 e1=fetch(triTex,3*id+1).xyz,e2=fetch(triTex,3*id+2).xyz,n=normalize(cross(e1,e2));
@@ -233,6 +238,7 @@ uniform sampler2D gAlbedo,gNormal,gPlace;
 uniform vec3 eye;
 uniform float frameIndex;
 uniform bool useCache;
+uniform float lampPick;
 layout(location=0) out vec4 outDiffuse;
 layout(location=1) out vec4 outSpecular;
 layout(location=2) out vec4 outAlbedo;
@@ -257,7 +263,6 @@ vec3 vndf(vec3 N,vec3 V,float a){
  vec3 h=normalize(vec3(a*nh.x,a*nh.y,max(0.,nh.z)));
  return normalize(t*h.x+b*h.y+N*h.z);
 }
-vec3 capped(vec3 c,float m){float l=lum(c);return l>m?c*(m/l):c;}
 void main(){
  ivec2 px=ivec2(gl_FragCoord.xy);
  seed=pcg(uint(px.x)*1973u+pcg(uint(px.y)*9277u+pcg(uint(frameIndex)*26699u+7u)));
@@ -279,6 +284,10 @@ void main(){
  vec3 acc=vec3(0),thr=vec3(1),o=P+N*.002,n=N,d;
  bool open=false;
  for(int bounce=0;bounce<4;bounce++){
+   if(useCache&&bounce==1){
+     float sun;vec3 E=cached(o,n,sun)+sunLight*sun*max(0.,dot(n,sunDir));
+     acc+=capped(thr*E/PI,4.);break;
+   }
    int cats=bounce==0?3:1;
    float total=lightWeights.x+lightWeights.y+lightWeights.z;
    for(int c=0;c<3;c++){
@@ -290,16 +299,18 @@ void main(){
        pc=lightWeights[cat]/total;
      }
      if(bounce==0&&glossy&&cat==1)continue;
+     // In daylight the lamps add little, so they are sampled on every third image only.
+     // The whole image makes the same choice: neighbouring pixels run in lockstep.
+     if(bounce==0&&cat==2){if(lampPick<=0.)continue;pc=lampPick;}
      vec3 dir;float dist;
      vec3 Li=sampleLight(cat,o,n,dir,dist);
      float cl=dot(n,dir);
      if(cl<=0.||max(Li.r,max(Li.g,Li.b))<=0.)continue;
-     vec3 f=bounce==0&&glossy?ggx(N,V,dir,F0,a)*cl/pSpec:vec3(cl/PI*(bounce==0?kd:1.)/pc);
+     vec3 f=(bounce==0&&glossy?ggx(N,V,dir,F0,a)*cl/pSpec:vec3(cl/PI*(bounce==0?kd:1.)))/pc;
      trace(o,dir,dist,true);
      if(hitTri<0)acc+=capped(thr*f*Li,bounce==0?(glossy?40.:1e3):4.);
    }
    if(bounce==3)break;
-   if(useCache&&bounce==1){acc+=capped(thr*cached(o,n)/PI,4.);break;}
    if(bounce==0){
      if(glossy){
        d=reflect(-V,vndf(N,V,a));
@@ -367,10 +378,11 @@ uniform int rays;
 layout(location=0) out vec4 outR;
 layout(location=1) out vec4 outG;
 layout(location=2) out vec4 outB;
+layout(location=3) out vec4 outS;
 void main(){
  ivec2 t=ivec2(gl_FragCoord.xy);
- vec4 pr=texelFetch(probeR,t,0),pg=texelFetch(probeG,t,0),pb=texelFetch(probeB,t,0);
- outR=pr;outG=pg;outB=pb;
+ vec4 pr=texelFetch(probeR,t,0),pg=texelFetch(probeG,t,0),pb=texelFetch(probeB,t,0),ps=texelFetch(probeS,t,0);
+ outR=pr;outG=pg;outB=pb;outS=ps;
  if(texelFetch(probeVis1,t,0).z<.5)return;
  vec3 P=gridLo+(vec3(t.x,t.y%gridN.y,t.y/gridN.y)+.5)*gridStep;
  seed=pcg(uint(t.x)*1973u+pcg(uint(t.y)*9277u+pcg(uint(passIndex)*26699u+11u)));
@@ -382,22 +394,40 @@ void main(){
    if(hitTri<0)continue;
    bool b;vec3 n=hitNormal(hitTri,d,b);
    vec3 albedo=texelFetch(matTex,ivec2(int(fetch(triTex,3*hitTri).w),0),0).rgb;
-   vec3 x=P+d*th+n*.002,E=cached(x,n);
-   for(int c=0;c<3;c++){
-     vec3 dir;float dist;
-     vec3 Li=sampleLight(c,x,n,dir,dist);
-     float cl=dot(n,dir);
-     if(cl<=0.||max(Li.r,max(Li.g,Li.b))<=0.)continue;
-     trace(x,dir,dist,true);
-     if(hitTri<0)E+=min(Li,vec3(200))*cl;
-   }
+   // The sun is traced exactly; window and lamp light come from the grid itself.
+   float sun;vec3 x=P+d*th+n*.002,E=cached(x,n,sun),dir;float dist;
+   vec3 Li=sampleLight(0,x,n,dir,dist);
+   float cl=dot(n,dir);
+   if(cl>0.&&Li.r>0.){trace(x,dir,dist,true);if(hitTri<0)E+=min(Li,vec3(200))*cl;}
    vec3 L=albedo*E/PI;
    m0+=L;mx+=L*d.x;my+=L*d.y;mz+=L*d.z;
  }
  float s=1./float(rays);
- outR=mix(pr,vec4(m0.r,mx.r,my.r,mz.r)*s,blend);
- outG=mix(pg,vec4(m0.g,mx.g,my.g,mz.g)*s,blend);
- outB=mix(pb,vec4(m0.b,mx.b,my.b,mz.b)*s,blend);
+ m0*=s;mx*=s;my*=s;mz*=s;
+ // Light straight from the windows and the lamps.
+ const int K=8;
+ for(int k=0;k<2*K;k++){
+   vec3 dir;float dist;
+   vec3 Li=sampleLight(1+k/K,P,vec3(0),dir,dist);
+   if(max(Li.r,max(Li.g,Li.b))<=0.)continue;
+   trace(P,dir,dist,true);
+   if(hitTri>=0)continue;
+   Li=capped(Li,300.)/(4.*PI*float(K));
+   m0+=Li;mx+=Li*dir.x;my+=Li*dir.y;mz+=Li*dir.z;
+ }
+ // How much of the sun the probe sees, through the window frames and the leaves.
+ float sv=0.;
+ if(sunLight.r>0.)for(int k=0;k<4;k++){
+   vec3 dir;float dist;
+   vec3 Li=sampleLight(0,P,vec3(0),dir,dist);
+   if(Li.r<=0.)continue;
+   trace(P,dir,dist,true);
+   if(hitTri<0)sv+=.25*Li.r/sunLight.r;
+ }
+ outR=mix(pr,vec4(m0.r,mx.r,my.r,mz.r),blend);
+ outG=mix(pg,vec4(m0.g,mx.g,my.g,mz.g),blend);
+ outB=mix(pb,vec4(m0.b,mx.b,my.b,mz.b),blend);
+ outS=mix(ps,vec4(sv,0,0,0),blend);
 }`;
 // Demodulate, then filter with an edge-aware a-trous wavelet guided by the G-buffer.
 const ptPrepFS=ptCommon+`
@@ -581,7 +611,7 @@ function ptFramebuffer(textures,depth){
 }
 // Texture units 9-20 belong to the path tracer; the raster passes use 0-8.
 const PTU={albedo:9,normal:10,place:11,tri:12,node:13,mat:14,diffuse:15,specular:16,accAlbedo:17,ping:18,pong:19,meter:20,glow:21,gloss0:22,gloss1:23,
- probeR:24,probeG:25,probeB:26,vis0:27,vis1:28};
+ probeR:24,probeG:25,probeB:26,vis0:27,vis1:28,probeS:23};
 function ptTargets(w,h){
  for(const k of ['gTex','aTex','fTex','sTex'])(pt[k]||[]).forEach(t=>gl.deleteTexture(t));
  for(const k of ['gFbo','aFbo','fFbo0','fFbo1','sFbo0','sFbo1','mFbo','glowFbo'])if(pt[k])gl.deleteFramebuffer(pt[k]);
@@ -807,8 +837,10 @@ const PT_PASSES=10;
 function ptGridTargets(){
  if(pt.gridFbo)return;
  const w=PTG.n[0],h=PTG.n[1]*PTG.n[2],tex=()=>ptTexture(PTU.probeR,gl.RGBA16F,w,h);
- pt.grid=[[tex(),tex(),tex()],[tex(),tex(),tex()]];pt.vis=[tex(),tex()];
+ pt.grid=[[tex(),tex(),tex(),tex()],[tex(),tex(),tex(),tex()]];pt.vis=[tex(),tex()];
  pt.gridFbo=pt.grid.map(set=>ptFramebuffer(set));pt.visFbo=ptFramebuffer(pt.vis);
+ // The last finished grid, for the other views: they keep it while a new one bakes.
+ pt.show=[tex(),tex(),tex(),tex(),tex()];pt.showFbo=gl.createFramebuffer();
  pt.cur=0;pt.bakeRows=32;pt.bakeTimed=false;
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE0);
 }
@@ -816,7 +848,7 @@ function ptGridTargets(){
 function ptSceneUniforms(prog,light,grid){
  const u=prog.u,set=pt.grid[pt.cur];
  [['triTex',PTU.tri,pt.triTex],['nodeTex',PTU.node,pt.nodeTex],['matTex',PTU.mat,pt.matTex],['garden',6,garden],
-  ['probeR',PTU.probeR,grid&&set[0]],['probeG',PTU.probeG,grid&&set[1]],['probeB',PTU.probeB,grid&&set[2]],
+  ['probeR',PTU.probeR,grid&&set[0]],['probeG',PTU.probeG,grid&&set[1]],['probeB',PTU.probeB,grid&&set[2]],['probeS',PTU.probeS,grid&&set[3]],
   ['probeVis0',PTU.vis0,grid&&pt.vis[0]],['probeVis1',PTU.vis1,grid&&pt.vis[1]]]
    .forEach(([k,unit,t])=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t||null);if(u[k])gl.uniform1i(u[k],unit)});
  gl.uniform3fv(u.sunDir,light.sunDir);gl.uniform3fv(u.sunLight,light.sunLight);gl.uniform1f(u.sunCos,Math.cos(.012));
@@ -836,7 +868,7 @@ function ptBakeStart(key){
  pt.bakeKey=key;pt.bakePass=0;pt.bakeRow=0;pt.cur=0;
  const W=PTG.n[0],H=PTG.n[1]*PTG.n[2];
  gl.bindFramebuffer(gl.FRAMEBUFFER,pt.gridFbo[0]);gl.viewport(0,0,W,H);
- for(let i=0;i<3;i++)gl.clearBufferfv(gl.COLOR,i,[0,0,0,0]);
+ for(let i=0;i<4;i++)gl.clearBufferfv(gl.COLOR,i,[0,0,0,0]);
  if(pt.visKey!==pt.sceneKey){
    gl.useProgram(pt.probe.p);ptSceneUniforms(pt.probe,ptLighting([0,0,0]),false);
    gl.bindFramebuffer(gl.FRAMEBUFFER,pt.visFbo);gl.drawArrays(gl.TRIANGLES,0,3);
@@ -845,6 +877,78 @@ function ptBakeStart(key){
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
 }
 const ptBakeReady=()=>pt.bakePass>=PT_PASSES;
+// The lighting a grid was baked for, without the layout: the views keep using a grid
+// after furniture moves, but not after the lighting or the sun's direction changes.
+const ptLightKey=light=>JSON.stringify([light.sunDir,light.sunLight,light.envGain,light.envGrey,light.envTint,light.weights]);
+// Copy the finished grid for the views, with an exposure and white balance for them
+// estimated from the probes around the room, as the HD view meters its image.
+function ptShowBake(light){
+ const W=PTG.n[0],H=PTG.n[1]*PTG.n[2];
+ const sources=[[pt.gridFbo[pt.cur],0],[pt.gridFbo[pt.cur],1],[pt.gridFbo[pt.cur],2],[pt.visFbo,0],[pt.visFbo,1]];
+ const data=sources.map(([fbo,i],k)=>{
+   gl.bindFramebuffer(gl.READ_FRAMEBUFFER,fbo);gl.readBuffer(gl.COLOR_ATTACHMENT0+i);
+   gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,pt.showFbo);
+   gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,pt.show[k],0);
+   gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+   gl.blitFramebuffer(0,0,W,H,0,0,W,H,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+   const a=new Float32Array(W*H*4);gl.readPixels(0,0,W,H,gl.RGBA,gl.FLOAT,a);return a;
+ });
+ gl.bindFramebuffer(gl.READ_FRAMEBUFFER,pt.gridFbo[pt.cur]);gl.readBuffer(gl.COLOR_ATTACHMENT3);
+ const sun=new Float32Array(W*H*4);gl.readPixels(0,0,W,H,gl.RGBA,gl.FLOAT,sun);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+ const [R,G,B,vis0,vis]=data,eye=ptEye(),[nx,ny,nz]=PTG.n,lum=c=>.2126*c[0]+.7152*c[1]+.0722*c[2];
+ // Probes in the gaps outside the flat's walls see no light and would darken the
+ // outside faces of those walls. Keep only probes reachable from a room through free space.
+ const at=(x,y,z)=>x+(y+ny*z)*nx,reach=new Uint8Array(nx*ny*nz),queue=[];
+ for(const r of rooms){
+   const c=[r[2],1.6,r[3]].map((v,j)=>Math.round((v-PTG.lo[j])/PTG.step[j]-.5)),i=at(...c);
+   if(vis[i*4+2]>.5&&!reach[i]){reach[i]=1;queue.push(c)}
+ }
+ // Free distance towards each neighbour: vis0 holds −x, +x, −z, +z and vis −y, +y.
+ const links=[[0,-1,vis0,0],[0,1,vis0,1],[1,-1,vis,0],[1,1,vis,1],[2,-1,vis0,2],[2,1,vis0,3]];
+ while(queue.length){
+   const c=queue.pop(),i=at(...c);
+   for(const [axis,dir,v,channel] of links){
+     if(v[i*4+channel]<.9*PTG.step[axis])continue;
+     const n=c.slice();n[axis]+=dir;
+     if(n[axis]<0||n[axis]>=PTG.n[axis])continue;
+     const j=at(...n);
+     if(reach[j]||vis[j*4+2]<.5)continue;
+     reach[j]=1;queue.push(n);
+   }
+ }
+ for(let i=0;i<nx*ny*nz;i++)if(!reach[i])vis[i*4+2]=0;
+ gl.activeTexture(gl.TEXTURE0+PTU.vis1);gl.bindTexture(gl.TEXTURE_2D,pt.show[4]);
+ gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,W,H,gl.RGBA,gl.FLOAT,vis);gl.activeTexture(gl.TEXTURE0);
+ // The HD meter averages log brightness and colour per pixel; here per probe.
+ let logs=0,count=0;const mean=[0,0,0];
+ for(let z=0;z<PTG.n[2];z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
+   const i=(x+(y+ny*z)*nx)*4,px=(x+.5)*PTG.step[0],py=(y+.5)*PTG.step[1],pz=(z+.5)*PTG.step[2];
+   if(vis[i+2]<.5||py<.3||py>2.1||hypot(px-eye[0],pz-eye[2])>2.4)continue;
+   // Average irradiance over all facings: the grid term, and a quarter of the sun it sees.
+   const E=[R[i],G[i],B[i]].map((m,c)=>PI*m+.25*light.sunLight[c]*sun[i]);
+   const l=max(1e-5,lum(E));
+   logs+=Math.log(.45*l/PI);E.forEach((v,c)=>mean[c]+=.7*v/l+.3);count++;
+ }
+ const W0=max(1e-5,lum(mean)),wb=mean.map(v=>1+light.neutral*(W0/max(v,1e-5)-1)),wl=lum(wb);
+ pt.raster={key:ptLightKey(light),exposure:count?light.key/Math.exp(logs/count):1,balance:wb.map((v,c)=>v/wl*light.balance[c]),sun:light.sunLight};
+ pt.shownKey=pt.bakeKey;
+}
+// The views: grid, exposure and white balance, when a grid for this lighting is ready.
+function ptRasterLight(u,plan){
+ const light=pt.raster&&!plan&&pt.ok?ptLighting(ptEye()):null,on=!!light&&ptLightKey(light)===pt.raster.key;
+ const units=[['probeR',PTU.probeR],['probeG',PTU.probeG],['probeB',PTU.probeB],['probeVis0',PTU.vis0],['probeVis1',PTU.vis1]];
+ // Point the grid samplers at their own units even when unused: left on unit 0 they
+ // would share it with a sampler of another type, and WebGL would refuse to draw.
+ units.forEach(([k,unit])=>gl.uniform1i(u[k],unit));
+ gl.uniform1i(u.probeLight,on);
+ if(!on)return false;
+ units.forEach(([,unit],i)=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,pt.show[i])});
+ gl.uniform3fv(u.gridLo,PTG.lo);gl.uniform3fv(u.gridStep,PTG.step);gl.uniform3iv(u.gridN,PTG.n);
+ gl.uniform3fv(u.sunColour,pt.raster.sun);gl.uniform1f(u.rasterExposure,pt.raster.exposure);gl.uniform3fv(u.rasterBalance,pt.raster.balance);
+ gl.activeTexture(gl.TEXTURE0);
+ return true;
+}
 // Run bake passes in bands of probe rows. In the background, one band about 8 ms long
 // at a time; when the HD view needs it, all the remaining bands at once.
 function ptBakeStep(light,all){
@@ -870,29 +974,35 @@ function ptBakeStep(light,all){
    }
  }while(all&&!ptBakeReady());
  gl.disable(gl.SCISSOR_TEST);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE0);
+ if(ptBakeReady()&&pt.shownKey!==pt.bakeKey)ptShowBake(light);
  return ptBakeReady();
 }
-// Prepare the HD view in the background: the scene, then the light grid, for the room
-// the HD button would open. On phones only while walking, to save battery.
+// Prepare the light grid in the background, for the room on screen. The HD view
+// traces with it and the other views are lit from it.
 let ptIdleTimer=0;
 function ptSchedule(delay=600){
  clearTimeout(ptIdleTimer);
  if(sceneReady&&(!pt.checked||pt.ok))ptIdleTimer=setTimeout(ptIdle,delay);
 }
+// The room the lighting is set up for: where the walk is, the room in Rooms, otherwise
+// the living room. The sun comes through the bedroom window when this is in the bedroom.
 function ptEye(){
- const i=mode==='walk'?-1:mode==='room'?({living:0,open:0,kitchen:1,bedroom:2,walkin:3,office:4,shower:5,hall:6})[studioRoom]??0:walkIndex;
+ const i=mode==='walk'?-1:mode==='room'?({living:0,open:0,kitchen:1,bedroom:2,walkin:3,office:4,shower:5,hall:6})[studioRoom]??0:0;
  return i<0?[walkPos[0],1.6,walkPos[1]]:[rooms[i][2],1.6,rooms[i][3]];
 }
+function bedroomSun(){const [x,,z]=ptEye();return x>3.55&&z<6.21}
 function ptIdle(){
  ptIdleTimer=0;
- if(!sceneReady||hd||touchScreen()&&mode!=='walk'||!ptSupported())return;
+ if(!sceneReady||hd||!ptSupported())return;
  if(drag||keys.size||frame)return ptSchedule(300);
  try{
    if(!ptEnsureScene(false))return;
    ptMaterials();
    const light=ptLighting(ptEye()),key=ptBakeKey(light);
    if(pt.bakeKey!==key)ptBakeStart(key);
+   const shown=pt.shownKey;
    if(!ptBakeStep(light,false))ptIdleTimer=setTimeout(ptIdle,24);
+   else if(pt.shownKey!==shown)update();
  }catch(e){console.warn('HD preparation stopped:',e.message)}
 }
 // Lights for the current lighting choice: a sun, the sky through the windows and the fittings.
@@ -962,6 +1072,7 @@ function ptRender(sample,eye,use){
  [['gAlbedo',PTU.albedo,pt.gTex[0]],['gNormal',PTU.normal,pt.gTex[1]],['gPlace',PTU.place,pt.gTex[2]]]
    .forEach(([k,unit,t])=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(tu[k],unit)});
  gl.uniform3fv(tu.eye,eye);gl.uniform1f(tu.frameIndex,sample);gl.uniform1i(tu.useCache,pt.useCache===false?0:1);
+ gl.uniform1f(tu.lampPick,light.weights[2]>=light.weights[1]?1:sample%3===0?1/3:0);
  gl.bindFramebuffer(gl.FRAMEBUFFER,pt.aFbo);gl.viewport(0,0,W,H);
  gl.enable(gl.BLEND);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);gl.blendColor(0,0,0,1/(pt.n+1));
  gl.enable(gl.SCISSOR_TEST);
@@ -981,7 +1092,9 @@ function ptRender(sample,eye,use){
  }
  gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);
  pt.n++;
- ptPresent(light,eye);
+ // Denoising and display take a third of a sample, so after the first few samples
+ // the image is refreshed every fourth one, and always for the last.
+ if(pt.n<=4||pt.n%4===0||pt.n>=ptTarget())ptPresent(light,eye);
 }
 function ptPresent(light,eye){
  const W=pt.w,H=pt.h;

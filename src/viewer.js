@@ -413,6 +413,7 @@ function draw(now){
     gl.uniform1f(u.passIndex,sample);
     gl.uniform1f(u.lensShift,Math.tan(shift)*sy);
   }
+  if(u.bedroomSun)gl.uniform1i(u.bedroomSun,bedSun);
   if(p===mesh.p){
     gl.uniform1i(u.lightMode,$('lighting').selectedIndex);
     gl.uniform4f(u.lamps,...['light-living','light-kitchen','light-office','sconces'].map(k=>fit[k]==='off'?0:1));
@@ -427,7 +428,7 @@ function draw(now){
    return;
  }
  gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
- const bedroom=walk&&eye[0]>3.55&&eye[2]<6.21;
+ const bedroom=bedroomSun();
  if(dirtyLight||bedSun!==bedroom){
     bedSun=bedroom;
     gl.cullFace(gl.FRONT);use(shadow);gl.uniform1i(shadow.u.fromArea,0);
@@ -451,6 +452,7 @@ function draw(now){
  gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  use(mesh);
  gl.uniform1i(mesh.u.plan,plan);
+ const probeLit=ptRasterLight(mesh.u,plan);
  gl.uniform1i(mesh.u.fromArea,detailed);gl.uniform3fv(mesh.u.emitter,source);gl.uniform3fv(mesh.u.emitAxis,axis);
  gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,garden);gl.uniform1i(mesh.u.garden,6);
  gl.activeTexture(gl.TEXTURE8);gl.bindTexture(gl.TEXTURE_2D,surfaces);gl.uniform1i(mesh.u.surfaces,8);
@@ -487,7 +489,7 @@ function draw(now){
  const pieceMarked=!walk&&!measuring&&activeFurniture&&current&&(mode!=='room'||roomSel==='piece');
  const selectedIndex=inBath()?(showFocus?bathSlots.indexOf(bathSlot)+1:0):fitMarked?181+fitOrder.indexOf(roomSel.slice(4)):
    pieceMarked?pieces.indexOf(current)+1:0;
- gl.uniform1f(post.u.marked,selectedIndex/255);
+ gl.uniform1f(post.u.marked,selectedIndex/255);gl.uniform1i(post.u.probeLit,probeLit);
  gl.uniform3fv(post.u.accent,pieceMarked&&!fitMarked&&!inBath()&&warning()?[.88,.28,.12]:[.045,.49,.39]);
  gl.uniform2f(post.u.pixel,1/view.width,1/view.height);
  targets.forEach((t,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(post.u[['cTex','nTex','dTex'][i]],i)});

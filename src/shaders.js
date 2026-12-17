@@ -9,11 +9,11 @@ uniform float passIndex,lensShift;
 const float nearZ=.035,farZ=60.;
 `;
 const sunGLSL=`
-uniform bool overhead,fromArea;
+uniform bool overhead,fromArea,bedroomSun;
 // The west rooms receive low afternoon sun. The angled bedroom facade
 // uses its own daylight direction so the opening illuminates the room.
 vec2 slope(){
- return perspective&&eye.x>3.55&&eye.z<6.21?vec2(.33,2.14):vec2(2.55,-.656);
+ return bedroomSun?vec2(.33,2.14):vec2(2.55,-.656);
 }
 uniform vec3 emitter,emitAxis;
 vec4 areaSpace(vec3 p){
@@ -105,6 +105,53 @@ uniform highp sampler2D floorOak;
 uniform highp sampler2DArray pbr,pbrRough;
 uniform int finish;
 float lumOf(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+// The light grid baked for the HD view: light from the windows, the lamps and the
+// room's surfaces at probes about 20 cm apart, with how far each probe sees along
+// each axis. The views add the sun from their own shadow maps.
+uniform bool probeLight;
+uniform highp sampler2D probeR,probeG,probeB,probeVis0,probeVis1;
+uniform vec3 gridLo,gridStep,sunColour,rasterBalance;
+uniform ivec3 gridN;
+uniform float rasterExposure;
+// Returns irradiance, and in w how much of it comes from probes that see the point.
+// Direction changes brightness only: colour follows each probe's average, so light
+// arriving from one side cannot split into coloured fringes.
+vec4 probeIrradiance(vec3 p,vec3 n){
+ vec3 q=p+n*.07,g=(q-gridLo)/gridStep-.5;
+ ivec3 b=ivec3(floor(g));vec3 f=g-vec3(b);
+ vec3 sum=vec3(0);float ws=0.,sure=0.;
+ for(int i=0;i<8;i++){
+   ivec3 o=ivec3(i&1,(i>>1)&1,i>>2),c=clamp(b+o,ivec3(0),gridN-1);
+   ivec2 t=ivec2(c.x,c.y+gridN.y*c.z);
+   vec4 v1=texelFetch(probeVis1,t,0);
+   if(v1.z<.5)continue;
+   vec4 v0=texelFetch(probeVis0,t,0);
+   vec3 e=q-(gridLo+(vec3(c)+.5)*gridStep),w3=mix(1.-f,f,vec3(o));
+   bool seen=e.x>-v0.x-.03&&e.x<v0.y+.03&&e.y>-v1.x-.03&&e.y<v1.y+.03&&e.z>-v0.z-.03&&e.z<v0.w+.03;
+   float front=.5-.5*dot(e,n)/max(length(e),1e-4);
+   float w=(w3.x*w3.y*w3.z+1e-4)*(seen?1.:.01)*(front*front+.02);
+   vec4 r=texelFetch(probeR,t,0),gg=texelFetch(probeG,t,0),bb=texelFetch(probeB,t,0);
+   vec3 m0=vec3(r.x,gg.x,bb.x);
+   float l0=lumOf(m0),l=max(0.,l0+2.*dot(.2126*r.yzw+.7152*gg.yzw+.0722*bb.yzw,n));
+   // Eyes adapt to each room: tint from the garden or a lamp shows at 70% strength.
+   sum+=mix(m0/max(l0,1e-6),vec3(1),.3)*l*w;ws+=w;
+   if(seen)sure+=w3.x*w3.y*w3.z;
+ }
+ return vec4(ws>0.?3.14159265*sum/ws:vec3(0),sure);
+}
+// AgX base curve (Troy Sobotka), polynomial fit, as in the HD view.
+vec3 agx(vec3 v){
+ const mat3 m=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104);
+ const mat3 mi=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116);
+ const float lo=-12.47393,hi=4.026069;
+ v=clamp((log2(max(m*v,vec3(1e-10)))-lo)/(hi-lo),0.,1.);
+ vec3 x2=v*v,x4=x2*x2;
+ v=15.5*x4*x2-40.14*x4*v+31.96*x4-6.868*x2*v+.4298*x2+.1191*v-.00232;
+ float y=lumOf(v);
+ v=pow(max(v,vec3(0)),vec3(1.1));
+ v=y+1.18*(v-y);
+ return clamp(mi*v,0.,1.);
+}
 float hash(vec2 p){
  vec3 a=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);
 }
@@ -407,6 +454,17 @@ void main(){
  if(plan)illum=vec3(.72+.28*top);
  if(!perspective&&!plan)illum+=vec3(.085+.13*visibility*diffuse);
  if(!plan&&!perspective)illum*=.94+.06*visibility;
+ // With the light grid baked, every view is lit like the HD image: the grid for light
+ // from the windows, lamps and surfaces, and the shadow-mapped sun.
+ bool baked=probeLight&&!plan;
+ float gridMix=0.;
+ if(baked){
+   // Faces outside the rooms, such as wall tops and the outside of the flat, keep the
+   // illustrative light and tone: no probe there sees them.
+   vec4 grid=probeIrradiance(p,N);
+   gridMix=smoothstep(.03,.3,grid.a);
+   illum=mix(illum,(grid.rgb+sunColour*patchLight*diffuse)/3.14159265*rasterExposure,gridMix);
+ }
  if(!plan&&top>.7&&p.y<.084){
    float occ=floorShadow(p);
    illum*=mix(.51,1.,occ);
@@ -448,7 +506,7 @@ void main(){
  if(perspective){
     // Rectilinear fascias pick up a soft reflected band from the worktop.
     if(kind==5&&abs(N.y)<.12)illum+=vec3(1.,.85,.68)*.074*exp(-3.5*abs(p.y-1.09));
-    if(kind==1&&N.y<-.9&&p.y>2.28&&!bathZone){
+    if(kind==1&&N.y<-.9&&p.y>2.28&&!bathZone&&!baked){
       vec2 offset=office?p.xz-vec2(1.215,7.725):p.xz-(p.z>3.?vec2(1.69,4.503):vec2(1.72,1.91));
       float on=office?lamps.z:p.z>3.?lamps.x:lamps.y;
       if(!mainBed&&!hall&&on>.5){
@@ -462,15 +520,17 @@ void main(){
       }
     }
  }
- if(!plan&&p.x<3.5&&p.y>.83&&p.y<1.65&&p.z<2.74){
+ if(!plan&&!baked&&p.x<3.5&&p.y>.83&&p.y<1.65&&p.z<2.74){
     float strip=exp(-3.8*abs(p.z-.235*p.x-.29))*spanMask(p.x,.59,2.32,.16);
     illum+=vec3(1.,.78,.47)*strip*(night?1.33:.32)*smoothstep(.83,1.18,p.y)*(1.-smoothstep(1.28,1.57,p.y));
  }
  if(bathZone){
    vec3 L=normalize(vec3(3.64,2.38,7.84)-p);
-   illum=vec3(.53+.16*top+.43*max(0.,dot(N,L))+.058*p.y)*(.925+.075*visibility);
-   if(fromArea)illum*=.66+.39*vis;
-   if(night)illum*=vec3(.94,.776,.585);
+   if(!baked){
+     illum=vec3(.53+.16*top+.43*max(0.,dot(N,L))+.058*p.y)*(.925+.075*visibility);
+     if(fromArea)illum*=.66+.39*vis;
+     if(night)illum*=vec3(.94,.776,.585);
+   }
    if(kind==19||kind==22||kind==8||kind==18){
      spec+=vec3(1.,.89,.724)*pow(max(0.,dot(normalize(L+V),N)),kind==22?42.:22.)*.42;
      if(kind==19)spec+=.024*pow(.5+.5*cos(st.x*87.3),6.);
@@ -484,6 +544,7 @@ void main(){
  // Roll bright whites off gently while keeping surface variations in sunlit fabric.
  vec3 bright=max(vec3(0),radiance-.52);
  C=sqrt(min(radiance,vec3(.52))+.5*bright/(bright+.5));
+ if(baked)C=mix(C,agx(radiance*rasterBalance),gridMix);
  if(kind==21){
    vec2 uv=gl_FragCoord.xy*mirrorPixel;
    vec3 sky=mix(vec3(.59,.66,.65),vec3(.9,.92,.91),smoothstep(1.10,1.90,p.y+.42*(p.z-7.76)));
@@ -531,6 +592,7 @@ uniform sampler2D cTex,nTex,dTex;
 uniform vec2 pixel;
 uniform float marked;
 uniform vec3 accent;
+uniform bool probeLit;
 in vec2 uv;
 out vec4 result;
 float distanceAt(vec2 pt){
@@ -608,16 +670,20 @@ void main(){
        }
        ray=turn*ray;
     }
-    float ao=min(.46,occ*.061);
+    // The light grid already darkens corners at its own scale; keep the finer contact shadows.
+    float ao=min(.46,occ*.061)*(probeLit?.6:1.);
     col*=vec3(1.)-ao*vec3(.94,.985,1.046);
     if(perspective){
-      col*=sqrt(1.+.087*bounce);
+      if(!probeLit)col*=sqrt(1.+.087*bounce);
       col+=.0061*bloom*(1.-.57*col);
       float gloss=texture(cTex,uv).a;
       if(gloss>.01&&gloss<.48)col=glossy(col,p,n,gloss,seed);
       float v=dot(uv-.5,uv-.5);
-      col*=vec3(1.027,1.003,.982)*(1.-.237*v);
-      col=mix(col,smoothstep(vec3(0.),vec3(1.),col),.236);
+      if(probeLit)col*=1.-.16*v;
+      else{
+        col*=vec3(1.027,1.003,.982)*(1.-.237*v);
+        col=mix(col,smoothstep(vec3(0.),vec3(1.),col),.236);
+      }
     }
  }
  if(marked>0.){
