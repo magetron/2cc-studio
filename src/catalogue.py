@@ -2,7 +2,7 @@
 Shapes, joinery and colours are approximations. All geometry is authored here in metres.
 """
 from math import cos, sin, pi
-from geometry import mat, group, box, rod, cyl, face, unit
+from geometry import mat, group, box, rod, cyl, face, unit, upholstery, welt
 
 catalogue = {}
 mat('Ash veneer','dcb88a',10)
@@ -135,7 +135,10 @@ for i in (-1,1):
         rod('Enamel',(0,.016,0),(i*.148,.016,j*.148),.007)
 
 product('chair','LISABO','Chairs','Ash chair',46,51,80,'lisabo-chair-ash-00457235')
-box('Ash veneer',0,.437,.042,.44,.026,.39,.012)
+# Scooped bent-ply seat. The edge rolls gently up at the sides of the saddle.
+def saddle(x,z):
+    return -.013*max(0,1-(x/.208)**2)**2*max(0,1-(z/.183)**2)**2
+box('Ash veneer',0,.437,.042,.44,.029,.39,.012,padding=(1,saddle))
 for s in (-1,1):
     rod('Ash veneer',(.208*s,.002,.237),(.168*s,.433,.195),.014,.021,18)
     rod('Ash veneer',(.210*s,.002,-.23),(.176*s,.432,-.153),.014,.024,18)
@@ -178,7 +181,7 @@ for z in (-.227,.227):box('Enamel',.507,.355,z,.026,.71,.026,.003)
 box('Enamel',.507,.015,0,.026,.03,.478,.003)
 cyl('Shadow',.421,-.179,.75,.751,.034)
 
-mat('Gunnared','95a292',11)
+mat('Gunnared','949a7d',11)
 mat('Tresund','dccdbb',11)
 product('arm','POÄNG','Armchairs','Birch & beige',68,82,100,'poaeng-armchair-birch-veneer-knisa-light-beige-s99240789')
 for s in (-1,1):
@@ -202,9 +205,8 @@ product('kivik','KIVIK','Sofas','Tresund beige',190,95,83,'kivik-2-seat-sofa-tre
 for s in (-1,1):
     for t in (-1,1):cyl('Feet',s*.85,t*.393,0,.055,.041)
     box('Tresund',s*.825,.258,0,.25,.451,.95,.035)
-    box('Tresund',s*.35,.364,.1,.695,.172,.74,.06)
-    box('Tresund',s*.35,.595,-.234,.696,.45,.214,.082,-.16)
-    box('Felt',s*.35,.366,.47,.602,.003,.003,.001)
+    upholstery('Tresund',s*.35,.364,.1,.695,.172,.74,.06)
+    upholstery('Tresund',s*.35,.595,-.234,.696,.45,.214,.082,-.16,back=True)
 box('Tresund',0,.17,0,1.4,.258,.947,.031)
 box('Tresund',0,.483,-.403,1.4,.531,.144,.042)
 product('sage','LANDSKRONA','Sofas','Gunnared green',164,89,78,'landskrona-2-seat-sofa-gunnared-light-green-wood-s99270291')
@@ -212,13 +214,14 @@ box('Gunnared',0,.218,0,1.64,.148,.89,.03)
 box('Gunnared',0,.491,-.376,1.64,.396,.137,.036)
 for s in (-1,1):
     for t in (-1,1):cyl('Natural oak',s*.737,t*.368,0,.155,.021,.03)
-    box('Gunnared',s*.76,.443,.036,.12,.394,.81,.032)
-    box('Gunnared',s*.35,.358,.083,.696,.164,.716,.052)
-    box('Gunnared',s*.35,.59,-.254,.695,.37,.18,.052,-.13)
-    for u in (-1,0,1):
-        x=s*.35+u*.175
-        for z in (-.062,.127,.305):
-            cyl('Moss',x,z,.439,.442,.011)
-        for y in (.555,.665):
-            z=-.165-(y-.59)*.13
-            rod('Moss',(x,y,z-.004),(x,y,z+.004),.011,count=12)
+    # The arm has separate front and side panels sewn over foam.
+    box('Gunnared',s*.76,.443,.036,.12,.394,.81,.026)
+    for sign in (-1,1):
+        seam=[]
+        for i,(sy,sz) in enumerate(((1,1),(-1,1),(-1,-1),(1,-1))):
+            for k in range(7):
+                a=(i+k/6)*pi/2
+                seam.append((s*.76+sign*.054,.443+sy*.171+.017*cos(a),.036+sz*.379+.017*sin(a)))
+        welt('Gunnared',seam,.0021)
+    upholstery('Gunnared',s*.35,.358,.083,.696,.164,.716,.052,rows=(-.15,.04,.213))
+    upholstery('Gunnared',s*.35,.59,-.254,.695,.37,.18,.052,-.13,back=True,rows=(-.062,.058))

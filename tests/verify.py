@@ -43,6 +43,15 @@ layers = Counter(m['extras']['layer'] for m in scene['meshes'])
 assert set(catalogue)<=set(layers)
 assert not re.search(r'__[A-Z]+__',html)
 assert not re.search(r'<(?:script|img)\s[^>]*src="https?:',html)
+garden = html.split("landscape.src='data:image/jpeg;base64,",1)[1].split("'",1)[0]
+assert base64.b64decode(garden,validate=True)==(root/'src/garden.jpg').read_bytes()
+atlas = html.split("finishes.src='data:image/jpeg;base64,",1)[1].split("'",1)[0]
+assert base64.b64decode(atlas,validate=True)==(root/'src/surfaces.jpg').read_bytes()
+for model in (scene,export):
+    pane = next(m for m in model['materials'] if m['name']=='Oven window')
+    assert pane['alphaMode']=='BLEND' and pane['doubleSided']
+    assert 0 < pane['pbrMetallicRoughness']['baseColorFactor'][3] < 1
+assert (root/'src/shaders.js').read_text(encoding='utf-8-sig') in html
 exported = Counter(m['extras']['layer'] for m in export['meshes'])
 expected = Counter(p['key'] for p in opening)
 for key in catalogue:
@@ -78,4 +87,25 @@ for key,slot in fit.items():
     if not slot['finish'] and slot['cat']!='overhead':
         assert exported['fit:%s:listed'%key], key
 assert all(k.split(':')[2]=='listed' for k in exported if k.startswith('fit:'))
-print('GLB structure, placements, thumbnails, catalogue dimensions and room fittings passed.')
+storage = json.loads((root/'research/ikea-storage.json').read_text(encoding='utf8'))
+bath = embedded('const bathOptions=')
+bath_default = embedded(',bathListed=')
+for key,opts in bath.items():
+    for option in opts:
+        prefix = option['layer']
+        meshes = [k for k in layers if k==prefix or k.startswith(prefix+':')]
+        assert bool(meshes)==(option['key']!='off')
+        for layer in meshes:
+            assert exported[layer]==(layers[layer] if bath_default[key]==option['key'] else 0), layer
+        if meshes:
+            assert base64.b64decode(option['thumb'].split(',')[1]).startswith(b'\x89PNG')
+assert len({row['url'] for row in storage})==len(storage)
+for row in storage:
+    if row['category']=='Bathroom':
+        m=next(o for o in bath['unit'] if o['key']==row['id'])
+    else:
+        m=catalogue['stock:st-'+row['id']]
+        assert m['storage'] and all(m[k]==row[k+'_cm']/100 for k in 'wdh')
+    assert m['url']==row['url'] and m['price']==row['price']
+assert any(m['name']=='Display glass' and m['alphaMode']=='BLEND' for m in scene['materials'])
+print('GLB structure, placements, thumbnails, catalogue dimensions, storage and room fittings passed.')

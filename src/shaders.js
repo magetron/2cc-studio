@@ -4,12 +4,27 @@ uniform mat3 basis;
 uniform vec3 eye;
 uniform vec2 scale;
 uniform bool perspective;
+uniform int lightMode;
+uniform float passIndex,lensShift;
 const float nearZ=.035,farZ=60.;
 `;
 const sunGLSL=`
+uniform bool overhead,fromArea;
+// The west rooms receive low afternoon sun. The angled bedroom facade
+// uses its own daylight direction so the opening illuminates the room.
+vec2 slope(){
+ return perspective&&eye.x>3.55&&eye.z<6.21?vec2(.33,2.14):vec2(2.55,-.656);
+}
+uniform vec3 emitter,emitAxis;
+vec4 areaSpace(vec3 p){
+  vec3 d=p-emitter;
+  float w=dot(d,emitAxis);
+  vec3 up=abs(emitAxis.y)>.9?vec3(0,0,1):vec3(0,1,0);
+  return vec4(.46*dot(d,cross(emitAxis,up)),.46*dot(d,up),1.005*w-.0702,w);
+}
 vec3 sunSpace(vec3 p){
-  // Oblique daylight, projected onto a 12 m square covering the whole shell.
-  return vec3((p.xz+vec2(.64,-.32)*p.y-vec2(4.,4.5))/6.,.86-p.y*.68);
+  if(overhead)return vec3((p.xz-vec2(4.,4.5))/5.,.86-p.y*.68);
+  return vec3((p.xz+slope()*p.y-vec2(6.6,4.6))/vec2(7.8,6.7),.86-p.y*.68);
 }
 `;
 const shadowFS=`#version 300 es
@@ -23,6 +38,7 @@ layout(location=0) in vec3 pos;
 layout(location=1) in vec3 normal;
 uniform float cut;
 uniform float shrink, elevate;
+uniform vec2 subpixel;
 uniform vec2 translation, rotation;
 uniform vec3 resizeMesh;
 uniform bool depthOnly;
@@ -38,33 +54,37 @@ void main(){
   position.y=min(pos.y*shrink+elevate,cut);
   n=normal/resizeMesh;
   n.xz=rot*n.xz;
-  if(depthOnly){gl_Position=vec4(sunSpace(position),1.);return;}
+  if(depthOnly){gl_Position=fromArea?areaSpace(position):vec4(sunSpace(position),1.);return;}
   vec3 q=(position-eye)*basis;
   float w=perspective?q.z:1.;
   float z=perspective?((farZ+nearZ)*q.z-2.*nearZ*farZ)/(farZ-nearZ):(2.*q.z-farZ-nearZ)/(farZ-nearZ);
-  gl_Position=vec4(q.xy*scale,z,w);
+  gl_Position=vec4(q.xy*scale+(subpixel+vec2(0.,lensShift))*w,z,w);
 }`;
 const meshFS=`#version 300 es
 precision highp float;
 in vec3 position;
 in vec3 rawPoint;
-uniform highp sampler2DShadow lightDepth;
+uniform highp sampler2DShadow lightDepth, floorDepth, areaDepth;
+uniform highp sampler2D garden,surfaces;
+uniform vec2 rotation;
 uniform float pick;
 uniform highp sampler2D silver;
 uniform bool reflecting,hasMirror;
 uniform float mirrorX;
 uniform vec2 mirrorPixel;
 uniform vec3 halo;
+uniform vec4 lamps;
 uniform bool clipping;
 uniform vec4 clipBox,clipHole;
+${cameraGLSL}
 ${sunGLSL}
 float sunlight(vec3 p,vec3 normal){
  vec3 uv=sunSpace(p+.009*normal)*.5+.5;
  float sum=0.;
  for(int i=0;i<12;i++){
-    float t=float(i)*2.39996;
+    float t=float(i)*2.39996+passIndex*1.73;
     vec2 v=vec2(cos(t),sin(t))*sqrt((float(i)+.5)/12.);
-    sum+=texture(lightDepth,vec3(uv.xy+v*.00195,uv.z-.0028));
+    sum+=texture(lightDepth,vec3(uv.xy+v*.00142,uv.z-.0025));
  }
  return sum/12.;
 }
@@ -73,9 +93,18 @@ uniform vec3 tint;
 uniform float cut;
 uniform int kind;
 uniform bool plan;
-${cameraGLSL}
 layout(location=0) out vec4 colour;
 layout(location=1) out vec4 orientation;
+// G-buffer for the path-traced HD view: linear albedo, world normal and position.
+layout(location=2) out vec4 place;
+uniform bool gbuffer;
+uniform vec2 surfaceParams;
+// Photo-scanned finishes (Poly Haven, CC0). Layers: oak, ash, linen, woven upholstery.
+// Colour in rgb, relief in alpha; roughness in its own array. The floor has a 2K oak.
+uniform highp sampler2D floorOak;
+uniform highp sampler2DArray pbr,pbrRough;
+uniform int finish;
+float lumOf(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 float hash(vec2 p){
  vec3 a=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);
 }
@@ -87,6 +116,107 @@ float seam(vec2 uv,float w){
  vec2 a=abs(fract(uv+.5)-.5);vec2 b=smoothstep(vec2(0),max(fwidth(uv),vec2(w)),a);
  return 1.-min(b.x,b.y);
 }
+
+// The four neutral material swatches are packed in one offline atlas. Use
+// derivatives from the unfolded coordinates for continuous filtering at repeats.
+float swatch(vec2 uv,vec2 quadrant,float reference){
+ vec2 dx=dFdx(uv),dy=dFdy(uv);
+ vec2 folded=1.-abs(mod(uv,2.)-1.);
+ vec2 at=.5*quadrant+.021+.458*folded;
+ float f=max(length(dx),length(dy));
+ float value=dot(textureGrad(surfaces,at,.35*dx,.35*dy).rgb,vec3(.24,.64,.12));
+ return (value-reference)*(1.-smoothstep(.045,.14,f));
+}
+// Recover small relief in metres from the material height using the local
+// screen-space surface gradient. The geometry still controls the silhouette.
+vec3 relief(vec3 p,vec3 n,float height){
+ vec3 a=dFdx(p),b=dFdy(p),u=cross(b,n),v=cross(n,a);
+ float det=dot(a,u);
+ vec3 g=sign(det)*(dFdx(height)*u+dFdy(height)*v)/max(abs(det),1e-10);
+ return normalize(n-g*min(1.,.31/max(length(g),.001)));
+}
+// A second, downward-looking depth map anchors even objects whose bases are hidden.
+float floorShadow(vec3 p){
+ vec2 uv=(p.xz-vec2(4.,4.5))*.10+.5;
+ float sum=0.;
+ float ref=.93-(p.y+.026)*.34;
+ float spin=passIndex*2.4;
+ for(int i=0;i<16;i++){
+   float t=(float(i)+.5)/16.;
+   float angle=float(i)*2.4+spin;
+   vec2 at=uv+(.0004+.028*t*t*t)*vec2(cos(angle),sin(angle));
+   sum+=texture(floorDepth,vec3(at,ref));
+ }
+ return sum/16.;
+}
+// Project the west-facing sash windows and the angled bedroom opening into the room.
+float spanMask(float p,float a,float b,float feather){
+ return smoothstep(a-feather,a+feather,p)*(1.-smoothstep(b-feather,b+feather,p));
+}
+float opening(vec2 hit,float start,float width,float sill,float penumbra){
+ float edge=spanMask(hit.x,start+.05,start+width-.05,penumbra)
+           *spanMask(hit.y,sill+.05,2.045,penumbra);
+ float bar=abs(hit.y-mix(sill,2.095,.56));
+ if(width!=1.74)bar=min(bar,abs(hit.x-start-width*.5));
+ return edge*mix(.09,1.,smoothstep(.008,.039+penumbra,bar));
+}
+float sunPatch(vec3 p){
+ vec2 travel=slope();
+ float y=p.x/travel.x;
+ vec2 west=vec2(p.z-y*travel.y,p.y+y);
+ float lounge=opening(west,2.47,2.57,.70,.011+.014*y);
+ float study=opening(west,6.92,1.49,1.06,.012+.015*y);
+ float front=(p.z-.235*p.x)/(travel.y-.235*travel.x);
+ vec2 bed=vec2(p.x-front*travel.x,p.y+front);
+ float sun=clamp(lounge+study+(front>0.?opening(bed,4.13,1.74,.65,.012+.016*front):0.),0.,1.);
+ // Filtered leaf shadows. Evaluation on the plane of the opening keeps
+ // the pattern continuous from the upholstery onto the boards behind it.
+ vec2 q=west*vec2(4.9,6.2)+.41;
+ float branch=noise(q)+.51*noise(2.77*q)+.26*noise(5.8*q);
+ float leaves=smoothstep(.59,1.04,branch);
+ return sun*(.12+.88*leaves);
+}
+float areaLight(vec3 p,vec3 N,vec3 pos,float scale){
+ vec3 to=pos-p;
+ float l2=dot(to,to);
+ return (.18+.82*max(0.,dot(N,to*inversesqrt(l2+.02))))*scale/(scale+l2);
+}
+// Soft window reflections, including mullions, in the reflected viewing direction.
+float windowShine(vec3 p,vec3 ray,float blur){
+ float t=-p.x/min(-.01,ray.x);
+ vec2 hit=p.zy+ray.zy*t;
+ float f=blur*(1.+.28*max(0.,t));
+ float v=max(opening(hit,2.47,2.57,.70,f),opening(hit,6.92,1.49,1.06,f));
+ float z=(.235*p.x-p.z)/min(-.01,ray.z-.235*ray.x);
+ return max(v*smoothstep(.02,.35,-ray.x),opening(p.xy+ray.xy*z,4.13,1.74,.65,blur*(1.+.25*max(0.,z)))*smoothstep(.0,.4,.235*ray.x-ray.z));
+}
+// One point on the area source per subsample. Reproject into its own depth map.
+float areaVisibility(vec3 p,vec3 N){
+ vec4 q=areaSpace(p+.008*N);
+ if(q.w<=.035)return 1.;
+ vec3 tc=q.xyz/q.w*.5+.5;
+ float edge=max(abs(tc.x-.5),abs(tc.y-.5));
+ if(edge>.5)return 1.;
+ float bias=.000045/max(.2,q.w);
+ float visible=0.;
+ for(int j=0;j<6;j++){
+   float theta=float(j)*1.0472+passIndex*2.4;
+   visible+=texture(areaDepth,vec3(tc.xy+.0017*vec2(cos(theta),sin(theta)),tc.z-bias));
+ }
+ return mix(visible/6.,1.,smoothstep(.41,.5,edge));
+}
+// Illustrative garden, projected by viewing direction and the physical sash position.
+vec3 windowSky(vec3 p,vec3 V){
+ bool west=p.x<.1;
+ float across=west?p.z-(p.z>6.?7.665:3.755):p.x-5.;
+ float pan=west?.46-V.z:-V.x;
+ vec2 uv=vec2((west?.59:.54)+across*.085+.42*pan,.472+V.y*.93-(p.y-1.45)*.163);
+ vec3 scene=textureLod(garden,uv,.1).rgb;
+ float mist=smoothstep(.12,.85,1.-abs(dot(normalize(n),V)));
+ if(lightMode==2)return vec3(.048,.082,.135)+scene*vec3(.16,.198,.265)+.09*mist;
+ vec3 lit=scene*vec3(.97,.956,.935)+vec3(.096,.103,.122);
+ return mix(lit,vec3(.953,.978,.99),(lightMode==1?.45:.176)+mist*.23);
+}
 void main(){
  vec3 p=position,N=normalize(n),C=tint;
  if(reflecting&&p.x<mirrorX+.002)discard;
@@ -94,35 +224,102 @@ void main(){
    // Room studio: keep one room. Faces seen from inside a cut solid read as poché.
    if(p.x<clipBox.x||p.x>clipBox.z||p.z<clipBox.y||p.z>clipBox.w)discard;
    if(p.x>clipHole.x&&p.x<clipHole.z&&p.z>clipHole.y&&p.z<clipHole.w)discard;
-   if(!gl_FrontFacing&&kind!=15){
+   if(!gl_FrontFacing&&kind!=15&&kind!=24){
      colour=vec4(.475,.456,.409,1.);
      orientation=vec4((-N*basis)*.5+.5,pick);return;
    }
  }
- vec2 st=abs(N.y)>.6?rawPoint.xz:vec2(abs(N.x)>.6?rawPoint.z:rawPoint.x,rawPoint.y);
+ // Piece-local texture coordinates rotate with a replacement or moved item.
+ vec3 localN=N;
+ localN.xz=mat2(rotation.x,-rotation.y,rotation.y,rotation.x)*N.xz;
+ vec3 an=abs(localN);
+ vec2 st=an.y>max(an.x,an.z)?rawPoint.xz:vec2(an.x>an.z?rawPoint.z:rawPoint.x,rawPoint.y);
  float speck=hash(gl_FragCoord.xy)-.5;
- if(kind==2||kind==10){
-  vec2 u=st*vec2(5.45,.56);
-  float id=floor(u.x);u.y+=hash(vec2(id,5.3));
-  float board=hash(floor(u));
-  float grain=noise(vec2(u.x*16.+1.8*noise(u*vec2(4.,1.8)),u.y*3.));
-  float fibre=noise(vec2(u.x*61.+4.*grain,u.y*12.));
-  C*=.882+.109*board+.11*grain+.044*fibre+.015*speck;
-  if(kind==2)C*=1.-.105*seam(u,.006);
+ float height=0.,roughMod=1.;
+ if(kind==2||kind==10&&finish>0){
+   // Boards about 18 cm wide and 1.8 m long. Each shows its own part of the scanned
+   // veneer, so neighbouring boards differ in figure and tone, grain along the board.
+   vec2 board=st*vec2(5.45,.56);
+   vec2 plank=board+vec2(0.,hash(vec2(floor(board.x),5.3)));
+   float id=hash(floor(plank)),id2=hash(floor(plank)+7.13);
+   float layer=float(finish-1);
+   vec2 uv=kind==2?st/1.83+vec2(3.7*id,5.3*id2):st/(finish==2?1.:1.83);
+   uv.x+=.004*noise(st*vec2(4.,1.3));
+   vec4 w=kind==2?texture(floorOak,uv):texture(pbr,vec3(uv,layer));
+   vec3 mean=kind==2?textureLod(floorOak,vec2(.5),11.).rgb:textureLod(pbr,vec3(.5,.5,layer),10.).rgb;
+   C*=mix(vec3(1),w.rgb/max(mean,vec3(.03)),kind==2?.62:.78);
+   // Fade the relief once grain lines are smaller than a pixel, so it cannot shimmer.
+   float fp=max(length(dFdx(uv)),length(dFdy(uv)));
+   height=.0011*(w.a-.5)*(1.-smoothstep(.0015,.006,fp));
+   float r=texture(pbrRough,vec3(uv,kind==2?0.:layer)).r,rm=textureLod(pbrRough,vec3(.5,.5,kind==2?0.:layer),9.).r;
+   roughMod=clamp(r/max(rm,.05),.6,1.5);
+   if(kind==2){
+     float joint=seam(plank,.005);
+     C*=vec3(1.023,.952,.865)*(.95+.114*id-.2*joint);
+     height-=.0008*joint;
+   }
+ }else if(kind==10){
+   vec2 board=st*vec2(5.45,.56);
+   vec2 plank=board+vec2(0.,hash(vec2(floor(board.x),5.3)));
+   float id=hash(floor(plank));
+   vec2 grain=st*vec2(2.05,.88)+vec2(.314,.639);
+   if(kind==2)grain+=vec2(2.4,3.6)*id;
+   grain.x+=.027*noise(st*vec2(4.,1.3));
+   float oak=swatch(grain,vec2(0),.612);
+   float fibre=swatch(grain*vec2(2.7,2.1)+.4,vec2(0),.612);
+   float pores=noise(grain*vec2(90.,7.))-.5;
+   C*=1.+1.24*oak+.54*fibre+.034*pores;
+   height=.00185*oak+.00075*fibre;
+   if(kind==2){
+     float joint=seam(plank,.005);
+     C*=vec3(1.023,.952,.865)*(.95+.114*id-.122*joint);
+     height-=.00055*joint;
+   }
  }else if(kind==4||kind==7){
-  vec2 xy=st/(kind==4?vec2(.6,.3):vec2(.2,.10));
-  C+=.03*(noise(st*6.)-.5)+.015*speck;
-  C=mix(C,vec3(.96,.94,.91),.42*seam(xy,.013));
- }else if(kind==11||kind==12){
-  float thread=sin(st.x*1450.)*cos(st.y*1450.);
-  C+=.036*speck+.022*thread*(1.-smoothstep(.0003,.002,fwidth(st.x)+fwidth(st.y)))+.035*(noise(st*44.)-.5);
-  if(kind==12){
-   float v=sin(st.x*29.+st.y*29.)*sin(st.y*29.-st.x*29.);
-   C+=.075*v+.048*noise(st*20.);
-  }
+   vec2 xy=st/(kind==4?vec2(.6,.3):vec2(.15,.15));
+   float joint=seam(xy,.014);
+   float pattern=swatch(st*1.4+.5*hash(floor(xy)),vec2(1),.79);
+   C+=pattern*.91+.053*(hash(floor(xy))-.5);
+   C=mix(C,vec3(.89,.86,.81),.96*joint);
+   height=.0006*pattern-joint*.00145;
+ }else if(kind==11||kind==12||kind==17){
+   float fold=noise(st*vec2(22.,8.)+.48*noise(st*10.))-.5;
+   if(kind!=12&&finish>=3){
+     // Scanned linen or upholstery weave at its true scale (about 27 cm a repeat).
+     float layer=float(finish-1);
+     vec2 uv=st/(finish==3?.271:.268)+.006*fold;
+     vec4 w=texture(pbr,vec3(uv,layer));
+     vec3 mean=textureLod(pbr,vec3(.5,.5,layer),10.).rgb;
+     // Slubs and soft creases: the same scan at about 1.5 m a repeat, visible from across a room.
+     // Blurred well past the threads, so only the uneven slubs remain at the larger scale.
+     vec4 big=textureLod(pbr,vec3(uv*.18+.37,layer),4.);
+     float slub=lumOf(big.rgb)/max(lumOf(mean),.03)-1.;
+     C*=(1.+(lumOf(w.rgb)/max(lumOf(mean),.03)-1.)*(finish==3?.8:.85))*(1.+.034*fold)*(1.+(finish==3?.3:.15)*slub);
+     // Threads finer than a pixel: keep their colour, drop their relief, or it turns to moire.
+     float fp=max(length(dFdx(uv)),length(dFdy(uv)));
+     height=(finish==3?.0006:.001)*(w.a-.5)*(1.-smoothstep(.0007,.0024,fp))+.0016*(big.a-.5);
+     roughMod=clamp(texture(pbrRough,vec3(uv,layer)).r/max(textureLod(pbrRough,vec3(.5,.5,layer),9.).r,.05),.7,1.3);
+   }else{
+     float cloth=swatch(st*vec2(6.25,6.45)+.017*fold,vec2(1,0),.572);
+     float slub=swatch(st*vec2(3.9,3.6)+.03*fold,vec2(1,0),.572);
+     C*=1.+.73*cloth+.21*slub+.034*fold;
+     height=.00092*cloth+.00046*slub;
+   }
+   if(kind==12){
+     float tuft=swatch(st*4.13+.067*noise(st*5.),vec2(0,1),.633);
+     C*=1.+tuft+.042*(noise(st*vec2(150.,12.))-.5);
+     height=.0036*tuft;
+   }
+   if(kind==17){
+     float band=cos(160.*rawPoint.x+fold*.24);
+     C*=.834+.158*smoothstep(-.15,.15,band);
+   }
  }else if(kind==18||kind==19||kind==20){
    vec2 tile=st/(kind==19?vec2(.072,.26):kind==18?vec2(.61,.305):vec2(.3,.30));
+   float material=swatch(st*1.46+.135*hash(floor(tile)),vec2(1),.79);
    float mottle=noise(st*3.+.22*noise(st*13.));
+   C+=material*.94;
+   height=.0012*material-.0014*seam(tile,.009);
    float tileShade=hash(floor(tile))-.5;
    C+=(mottle-.5)*.058+speck*.018+.022*(noise(st*62.)-.5);
    if(kind==19){
@@ -132,54 +329,161 @@ void main(){
      C+=.022*tileShade+.014*noise(st*vec2(7.,46.));
      C=mix(C,vec3(.59,.55,.48),.45*seam(tile,.006));
    }
- }else if(kind==17){
-   C*=.89+.11*smoothstep(-.15,.15,sin(160.*rawPoint.x));
-   C+=.039*speck;
- }else if(kind==6)C+=.02*speck;
- else if(kind==1)C+=.009*speck;
+ }else if(kind==23){
+   float blush=noise(st*80.)-.5;
+   C+=vec3(.17,.095,.022)*blush+vec3(.028,.017,.003)*speck;
+ }else if(kind==6){
+   float stone=swatch(st*1.34,vec2(1),.79);
+   C+=stone*.74+.014*speck;
+   height=.00052*stone;
+ }else if(kind==1||kind==5){
+   float plaster=swatch(st*2.48+.1,vec2(1),.79);
+   C+=.009*speck+.014*(noise(st*4.)-.5)+(kind==1?.25:.085)*plaster;
+   height=kind==1?.0013*plaster:.00024*plaster;
+ }
+ if(perspective)N=relief(p,N,height);
  vec3 V=perspective?normalize(eye-p):-basis[2];
- float faceLight=dot(N,normalize(vec3(-.48,.84,.26)));
- float day=exp(-.51*length(vec2(p.x,(p.z-3.7)*.87)))+
-           exp(-.5*length(vec2((p.x-5.2)*1.3,p.z-1.18)))+
-           exp(-.63*length(vec2(p.x,p.z-7.8)));
- float light=plan?1.:sunlight(p,N);
- float shade=.774+.151*max(0.,faceLight)+.073*N.y+.134*day;
- shade*=.825+.175*light;
- C+=vec3(.043,.029,.011)*light*max(0.,faceLight);
- if(kind==10||kind==16){
-   vec3 H=normalize(V+normalize(vec3(-.64,1.,.32)));
-   C+=vec3(1.,.95,.84)*pow(max(0.,dot(N,H)),kind==16?58.:29.)*light*(kind==16?.24:.085);
+ vec3 R=reflect(-V,N);
+ bool night=lightMode==2&&!plan;
+ bool soft=lightMode==1&&!plan;
+ bool bathZone=p.x>2.586&&p.x<4.317&&p.z>7.33&&p.z<9.161;
+ bool office=p.z>6.21&&p.x<2.52;
+ bool mainBed=p.x>3.55&&p.z<6.21;
+ bool hall=p.z>6.21&&p.x>2.52&&!bathZone;
+ if(gbuffer){
+   // Flag 1: glazing, the tracer looks outside. Flag 2: a lit bulb, radiance in rgb.
+   vec3 albedo=C*C;
+   float flag=kind==3?1.:0.;
+   if(kind==13){
+     float on=office?lamps.z:mainBed||hall||bathZone?1.:p.z>3.?lamps.x:lamps.y;
+     if(on>.5){albedo=vec3(1.,.8,.56)*9.;flag=2.;}
+     else albedo=vec3(.8);
+   }
+   if(kind==14||kind==21)albedo=vec3(.9,.91,.92);
+   if(dot(N,V)<0.&&flag<.5)N=-N;
+   colour=vec4(albedo,flag);
+   orientation=vec4(N,min(1.,surfaceParams.y*roughMod));
+   place=vec4(p,surfaceParams.x);
+   return;
  }
- shade+=.045*clamp(p.y,0.,2.);
- if(perspective && N.y<-.8)shade=.91;
- if(kind==1 && p.y<.23)shade*=.92+.08*smoothstep(0.,.23,p.y);
- if(kind==5||kind==8||kind==9||kind==14){
-   vec3 R=reflect(-V,N);
-   float shine=.1+.82*pow(max(0.,dot(R,normalize(vec3(-1.,.3,.16)))),8.)+.33*smoothstep(.17,.34,R.y);
-   if(kind==8)C*=.68+.55*shine;
-   else if(kind==14)C=mix(vec3(.55,.58,.58),vec3(.91,.93,.92),shine);
-   else C+=vec3(1,.98,.91)*shine*(kind==5?.08:.14);
+ vec3 aperture=office?vec3(-.22,1.82,7.665):mainBed?vec3(5.,1.72,1.04):vec3(-.24,1.68,3.755);
+ vec3 key=normalize(vec3(-slope().x,1.,-slope().y));
+ float diffuse=max(0.,dot(N,key));
+ float facing=dot(N,normalize(aperture-p));
+ float day=hall?.09:areaLight(p,N,aperture,4.2)+.15*max(0.,facing);
+ float visibility=plan?1.:sunlight(p,N);
+ float patchLight=soft||night||plan?0.:sunPatch(p)*visibility;
+ float top=max(0.,N.y);
+ float rise=smoothstep(0.,2.36,p.y);
+ float roomGlow=areaLight(p,N,vec3(1.69,2.14,4.503),1.72)*lamps.x+
+                areaLight(p,N,vec3(1.72,2.14,1.91),1.43)*lamps.y;
+ if(office)roomGlow=areaLight(p,N,vec3(1.215,2.15,7.725),1.74)*lamps.z;
+ if(mainBed)roomGlow=.56*areaLight(p,N,vec3(5.2,2.22,3.6),2.24)+
+     lamps.w*(areaLight(p,N,vec3(6.36,1.72,3.535),.58)+areaLight(p,N,vec3(3.89,1.72,2.68),.58));
+ if(hall)roomGlow=areaLight(p,N,vec3(4.65,2.28,6.78),2.94);
+ // Work in approximate linear light. Sky fill, ground bounce and warm lamps have separate tints.
+ vec3 base=C*C;
+ vec3 bounce=mix(vec3(1.135,.898,.695),vec3(1.02,.969,.945),.56+.39*N.y);
+ float floorFill=.16*max(0.,-N.y)*smoothstep(0.,1.,p.y);
+ vec3 ambient=bounce*(.296+.068*rise+.118*top+floorFill);
+ vec3 skylight=vec3(.965,.997,1.046)*day*(soft?1.15:1.08);
+ vec3 direct=vec3(1.25,1.0,.751)*diffuse*patchLight*3.46;
+ vec3 lamp=vec3(1.,.681,.386)*roomGlow;
+ float vis=fromArea?areaVisibility(p,N):1.;
+ if(fromArea){
+   // Occluded faces retain indirect light from the room.
+   float nearGlass=1.-smoothstep(.3,4.3,length(aperture-p));
+   ambient*=.63+.27*vis+(night||hall||bathZone?.0:.215*nearGlass);
+   if(!night&&!hall&&!bathZone){
+     // Cool light along the sill and a warmer second bounce off the floor.
+     ambient+=vec3(.055,.038,.017)*max(0.,.6-N.y)*nearGlass;
+     direct*=1.16;
+   }
+   if(night||hall)lamp*=.42+.76*vis;
+   else skylight*=.115+1.48*vis;
  }
- if(perspective&&!plan){
-   float pool=smoothstep(1.18,1.46,p.y)*(1.-smoothstep(1.48,1.82,p.y));
-   float warm=pool*exp(-1.4*max(0.,p.z-.235*p.x-.5));
-   C+=warm*vec3(.085,.063,.022);
+ vec3 illum=ambient+skylight+direct+lamp*.44;
+ if(night)illum=ambient*vec3(.4,.385,.47)+skylight*vec3(.14,.21,.36)+lamp*2.12;
+ if(plan)illum=vec3(.72+.28*top);
+ if(!perspective&&!plan)illum+=vec3(.085+.13*visibility*diffuse);
+ if(!plan&&!perspective)illum*=.94+.06*visibility;
+ if(!plan&&top>.7&&p.y<.084){
+   float occ=floorShadow(p);
+   illum*=mix(.51,1.,occ);
  }
- if(p.x>2.586&&p.x<4.317&&p.z>7.33&&p.z<9.161){
+ // Grazing highlights and reflection shapes depend on finish and roughness.
+ float grazing=pow(clamp(1.-dot(N,V),0.,1.),4.);
+ float sheen=windowShine(p,R,kind==8||kind==9?.044:.24)*(night?.24:1.);
+ vec3 spec=vec3(0.);
+ if(kind==2||kind==10||kind==5||kind==6||kind==16||kind==22||kind==18||kind==19){
+   float gloss=kind==5?.19:kind==2?.14:kind==10?.058:kind==16?.12:.18;
+   float lobe=pow(max(0.,dot(R,key)),kind==2?23.:62.);
+   spec+=(.18+grazing)*gloss*vec3(.82,.924,1.)*sheen;
+   spec+=vec3(1.,.91,.76)*gloss*lobe*patchLight;
+   if(kind==2)spec+=.021*top*day;
+   if(kind==10){
+     spec+=vec3(1.,.78,.51)*pow(max(0.,dot(R,key)),8.)*patchLight*.19;
+     spec+=(.016+.195*grazing)*vec3(1.,.9,.76)*sheen;
+   }
+   if(kind==5)spec+=vec3(.95,.9,.75)*.045*roomGlow;
+ }
+ if(kind==11||kind==17)spec+=mix(base,vec3(.68),.29)*.34*grazing*(.42+day);
+ if(kind==8)spec+=max(0.,.012*speck+.028*(noise(st*vec2(7.,540.))-.5));
+ if(kind==23)spec+=vec3(.14,.145,.15)*sheen+.152*pow(max(0.,dot(R,key)),24.)+.03*grazing;
+ if(kind==8||kind==9||kind==14){
+   float env=.11+.48*smoothstep(-.25,.55,R.y)+.27*pow(max(0.,dot(R,key)),21.)+
+      .32*exp(-45.*abs(R.y-.015));
+   if(kind==8){
+     float reflectedRoom=.16+.82*smoothstep(-.08,.28,R.y)+.15*sin(R.y*8.);
+     illum=illum*.24+env*.32+.56*reflectedRoom;
+     spec+=sheen*mix(base,vec3(1.),.34)*.97+.28*pow(max(0.,R.y),22.);
+     spec+=vec3(.29,.235,.159)*pow(max(0.,dot(R,key)),38.);
+   }else if(kind==14)base=mix(vec3(.24,.29,.30),vec3(.91,.922,.93),env);
+   else{
+     vec3 sky=windowSky(p,-R);
+     spec+=(.032+.22*sky*sky)*sheen+.022*env;
+   }
+ }
+ spec*=clamp(1.7-.7*roughMod,.55,1.45);
+ if(perspective){
+    // Rectilinear fascias pick up a soft reflected band from the worktop.
+    if(kind==5&&abs(N.y)<.12)illum+=vec3(1.,.85,.68)*.074*exp(-3.5*abs(p.y-1.09));
+    if(kind==1&&N.y<-.9&&p.y>2.28&&!bathZone){
+      vec2 offset=office?p.xz-vec2(1.215,7.725):p.xz-(p.z>3.?vec2(1.69,4.503):vec2(1.72,1.91));
+      float on=office?lamps.z:p.z>3.?lamps.x:lamps.y;
+      if(!mainBed&&!hall&&on>.5){
+        float pool=0.;
+        for(int i=0;i<6;i++){
+          float a=float(i)*1.04719755+.24;
+          vec2 d=offset-.405*vec2(cos(a),sin(a));
+          pool+=.036/(.044+dot(d,d));
+        }
+        illum+=vec3(1.,.623,.322)*pool*(night?.42:.108);
+      }
+    }
+ }
+ if(!plan&&p.x<3.5&&p.y>.83&&p.y<1.65&&p.z<2.74){
+    float strip=exp(-3.8*abs(p.z-.235*p.x-.29))*spanMask(p.x,.59,2.32,.16);
+    illum+=vec3(1.,.78,.47)*strip*(night?1.33:.32)*smoothstep(.83,1.18,p.y)*(1.-smoothstep(1.28,1.57,p.y));
+ }
+ if(bathZone){
    vec3 L=normalize(vec3(3.64,2.38,7.84)-p);
-   shade=.82+.12*N.y+.186*max(0.,dot(N,L))+.05*p.y;
-   shade*=.936+.064*light;
-   if(kind==19||kind==22||kind==8){
-     vec3 H=normalize(L+V);
-     C+=vec3(1.,.924,.816)*pow(max(0.,dot(H,N)),kind==22?42.:22.)*.23;
-     if(kind==19)C+=.053*pow(.5+.5*cos(st.x*87.3),6.);
+   illum=vec3(.53+.16*top+.43*max(0.,dot(N,L))+.058*p.y)*(.925+.075*visibility);
+   if(fromArea)illum*=.66+.39*vis;
+   if(night)illum*=vec3(.94,.776,.585);
+   if(kind==19||kind==22||kind==8||kind==18){
+     spec+=vec3(1.,.89,.724)*pow(max(0.,dot(normalize(L+V),N)),kind==22?42.:22.)*.42;
+     if(kind==19)spec+=.024*pow(.5+.5*cos(st.x*87.3),6.);
    }
    if(kind==18&&N.x>.99&&halo.z>0.){
      float r=length(vec2(p.z-7.766,max(0.,abs(p.y-halo.x)-halo.y)));
-     C+=vec3(.31,.21,.093)*exp(-19.*abs(r-halo.z));
+     spec+=vec3(1.,.68,.28)*exp(-16.*abs(r-halo.z));
    }
  }
- C*=shade;
+ vec3 radiance=max(vec3(.0001),base*illum+spec);
+ // Roll bright whites off gently while keeping surface variations in sunlit fabric.
+ vec3 bright=max(vec3(0),radiance-.52);
+ C=sqrt(min(radiance,vec3(.52))+.5*bright/(bright+.5));
  if(kind==21){
    vec2 uv=gl_FragCoord.xy*mirrorPixel;
    vec3 sky=mix(vec3(.59,.66,.65),vec3(.9,.92,.91),smoothstep(1.10,1.90,p.y+.42*(p.z-7.76)));
@@ -189,16 +493,28 @@ void main(){
    }
    C=sky+vec3(.044)*smoothstep(.73,.85,cos((p.z-p.y*.57)*8.));
  }
+ if(kind==24){
+    float stripe=pow(max(0.,1.-abs(.16-R.y)),8.);
+    vec3 reflection=.068*vec3(.93,.926,.94)+vec3(.046*stripe+.065*grazing);
+    reflection+=.46*sheen*windowSky(p,-R);
+    colour=vec4(reflection,.74);
+    orientation=vec4(0.);return;
+ }
  if(kind==15){
    float edge=pow(1.-abs(dot(N,V)),3.);
    float band=smoothstep(.84,1.,sin((p.x-p.z+.145*p.y)*11.));
    colour=vec4(mix(vec3(.59,.78,.77),vec3(1.),.58*band+edge*.3),.115+.17*edge+.052*band);
    orientation=vec4(0.);return;
  }
- if(kind==3)C=perspective?mix(vec3(.91,.925,.89),vec3(.87,.93,.99),smoothstep(-.3,.24,-V.y)):tint;
- if(kind==13)C=tint;
+ if(kind==3)C=plan?tint:windowSky(p,V);
+ if(kind==13){
+   float glow=smoothstep(.06,.83,max(0.,dot(V,N)));
+   C=mix(vec3(1.,.725,.389),vec3(1.,.998,.886),glow);
+ }
  if(cut<3.&&N.y>.99&&p.y>=cut-.001)C=plan?vec3(.215,.25,.238):vec3(.475,.456,.409);
- colour=vec4(C,1.);
+ // Reserve alpha for the indirect glossy pass. Mirror rendering needs opacity.
+ float gloss=kind==9?.38:kind==8?.122:kind==2?.095:kind==6?.108:kind==5?.025:kind==22?.125:0.;
+ colour=vec4(C,reflecting||!fromArea?1.:gloss);
  orientation=vec4((N*basis)*.5+.5,pick);
 }`;
 const postVS=`#version 300 es
@@ -222,12 +538,35 @@ float distanceAt(vec2 pt){
  return perspective?nearZ*farZ/(farZ-(farZ-nearZ)*d):nearZ+(farZ-nearZ)*d;
 }
 vec3 point(vec2 pt,float d){
- return vec3((2.*pt-1.)*(perspective?d:1.)/scale,d);
+ return vec3((2.*pt-1.-vec2(0.,lensShift))*(perspective?d:1.)/scale,d);
+}
+// Trace visible reflected surfaces in camera space. Fade at the viewport boundary.
+vec3 glossy(vec3 col,vec3 p,vec3 n,float strength,float seed){
+ vec3 r=reflect(normalize(p),n);
+ float fuzz=(.003+.032*(1.-smoothstep(.11,.36,strength)))*sqrt(seed);
+ r.xy+=vec2(cos(197.*seed),sin(197.*seed))*fuzz;
+ float t=.03;
+ for(int i=0;i<26;i++){
+   float stepSize=.028+.145*t;
+   t+=stepSize;
+   vec3 q=p+.018*n+t*r;
+   if(q.z<nearZ)break;
+   vec2 at=.5+.5*(scale*q.xy/q.z+vec2(0.,lensShift));
+   float edge=max(abs(at.x-.5),abs(at.y-.5));
+   if(edge>.5)break;
+   float dz=q.z-distanceAt(at);
+   if(dz>0.&&dz<stepSize+.06){
+     vec3 light=texture(cTex,at).rgb;
+     float weight=(1.-smoothstep(.37,.5,edge))*(1.-smoothstep(3.,7.,t));
+     return mix(col,light,strength*weight);
+   }
+ }
+ return col;
 }
 void main(){
  float d=distanceAt(uv);
  vec3 col=texture(cTex,uv).rgb;
- float seed=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+ float seed=fract(passIndex*.618034+52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
  vec2 ray=vec2(cos(6.283*seed),sin(6.283*seed));
  mat2 turn=mat2(-.737,.675,-.675,-.737);
  if(d>59.5){
@@ -244,15 +583,42 @@ void main(){
     vec3 n=normalize(texture(nTex,uv).xyz*2.-1.);
     vec2 radius=.5*scale/(perspective?d:1.);
     float occ=0.;
+    vec3 bounce=vec3(0.),bloom=vec3(0.);
     for(int i=0;i<28;i++){
        float t=(float(i)+seed)/28.;
        vec2 at=uv+ray*radius*(.014+.54*t*t);
        vec3 v=point(at,distanceAt(at))-p;
        float l=length(v);
-       occ+=max(0.,dot(n,v)/max(.0001,l)-.075)*smoothstep(.0,.012,l)*(1.-smoothstep(.12,.75,l));
+       float facing=max(0.,dot(n,v)/max(.0001,l)-.075);
+       occ+=facing*smoothstep(.0,.012,l)*(1.-smoothstep(.12,.75,l));
+       if(perspective&&i<14){
+         // Gather a single diffuse bounce from mutually facing visible surfaces.
+         // Reject samples outside the view and use actual camera-space distances.
+         vec2 q=uv+ray*radius*(.055+8.*t*t);
+         vec3 delta=point(q,distanceAt(q))-p;
+         float len=length(delta);
+         vec3 dir=delta/max(.001,len);
+         vec3 other=texture(nTex,q).xyz*2.-1.;
+         float form=max(0.,dot(n,dir))*max(0.,-dot(other,dir));
+         form*=(1.-smoothstep(1.,2.65,len))*smoothstep(0.,.036,len);
+         vec3 src=texture(cTex,q).rgb;
+         if(all(lessThan(abs(q-.5),vec2(.5))))bounce+=form*src*src;
+         vec3 glow=texture(cTex,uv+ray*(.001+.127*t*t)*vec2(pixel.x/pixel.y,1.)).rgb;
+         bloom+=glow*smoothstep(.79,1.,dot(glow,vec3(.24,.69,.07)));
+       }
        ray=turn*ray;
     }
-    col*=1.-min(.46,occ*.068);
+    float ao=min(.46,occ*.061);
+    col*=vec3(1.)-ao*vec3(.94,.985,1.046);
+    if(perspective){
+      col*=sqrt(1.+.087*bounce);
+      col+=.0061*bloom*(1.-.57*col);
+      float gloss=texture(cTex,uv).a;
+      if(gloss>.01&&gloss<.48)col=glossy(col,p,n,gloss,seed);
+      float v=dot(uv-.5,uv-.5);
+      col*=vec3(1.027,1.003,.982)*(1.-.237*v);
+      col=mix(col,smoothstep(vec3(0.),vec3(1.),col),.236);
+    }
  }
  if(marked>0.){
    float here=texture(nTex,uv).a;
@@ -265,5 +631,5 @@ void main(){
      }
    }
  }
- result=vec4(col,1.);
+ result=vec4(col,1./(1.+passIndex));
 }`;

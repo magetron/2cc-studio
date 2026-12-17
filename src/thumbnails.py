@@ -27,7 +27,7 @@ def render(layer, turn=None):
         local=lambda x,y,z:(x,y,z)
     parts=[(key[-1],[project(*local(*p)) for p in xyz],[local(*n) for n in ns],idx)
            for key,(xyz,ns,idx) in meshes.items() if (key[1]==layer or key[1].startswith(layer+":"))
-           and key[2]!="Mist" and not key[1].endswith(':twin')]
+           and key[2] not in ("Mist","Display glass") and not key[1].endswith(':twin')]
     xs,ys,_=zip(*(p for _,points,_,_ in parts for p in points))
     scale=min((w-44)/(max(xs)-min(xs)),(h-32)/(max(ys)-min(ys)))
     dx=w/2-scale*(max(xs)+min(xs))/2

@@ -12,12 +12,13 @@ function toast(text){
  messageTimer=setTimeout(()=>$('toast').textContent='',3600);
 }
 function snapshot(){
- return copy({bath,fit,split,pieces,index:pieces.indexOf(current),scheme,palette,colours,storage,decor,styled,furniture:activeFurniture});
+ return copy({lighting:$('lighting').selectedIndex,bath,fit,split,pieces,index:pieces.indexOf(current),scheme,palette,colours,storage,decor,styled,furniture:activeFurniture});
 }
 function restore(s){
  if(s.pick){s={...s,pieces:initialLayout(s.pick),decor:true,index:0,scheme:s.scheme===5?6:s.scheme}}
  if(!Array.isArray(s.pieces)||s.pieces.length>MAX_PIECES||!s.pieces.every(p=>Object.hasOwn(library,p.key)&&
    [p.x,p.z,p.a].every(Number.isFinite))||s.colours.length!==3)throw Error('Invalid layout');
+ $('lighting').selectedIndex=[0,1,2].includes(s.lighting)?s.lighting:0;
  const saved=s.bath;
  if(saved&&bathSlots.every(k=>bathOptions[k].some(m=>m.key===saved[k]))&&bathTiles[saved.tile]&&bathMetals[saved.metal])bath=copy(saved);
  else bath={...bathStyles[0],lift:0};
@@ -61,7 +62,7 @@ function refreshStatus(){
  $('warning').textContent=reason?reason+' · move the piece to clear it.':'';
  $('posX').value=cm(p.x);$('posZ').value=cm(p.z);$('angle').value=Math.round(p.a);
 }
-const pieceName=p=>p.w?'Custom table':library[p.key].name;
+const pieceName=p=>p.w?(stored(p)?'Custom storage':'Custom table'):library[p.key].name;
 function inspector(){
  const sel=$('selection');sel.replaceChildren(new Option('Choose a piece',-1));
  pieces.forEach((p,j)=>sel.add(new Option((j+1)+'. '+pieceName(p)+' · '+roomName(p.x,p.z),j)));
@@ -103,7 +104,7 @@ function select(it,fromView=false){
  if(it&&!activeFurniture)dirtyLight=true;
  current=it;
  if(it)activeFurniture=true;
- if(mode==='room'){roomSel=it?'piece':null;showFocus=!!it;roomRefresh()}
+ if(mode==='room'){if(storeOpen)storeTarget=stored(it)?'piece':'add';roomSel=it?'piece':null;showFocus=!!it;roomRefresh()}
  else if(fromView&&it){
    tab(true);
    if(innerWidth>800&&$('sidebar').hidden)toast(pieceName(it)+' selected · Furniture for options');
@@ -133,11 +134,12 @@ function place(p,replace=false,exact=false){
    const before=snapshot();
    const first=exact?p:vacant(p,[],storage,false);
    if(!first||!inFlat(first.x,first.z))return toast('Choose a spot inside the apartment.');
-   pieces=[first];current=first;activeFurniture=true;decor=false;scheme=6;record(before);
+   pieces=[first];current=first;activeFurniture=true;if(mode==='room')roomSel='piece';decor=false;scheme=6;record(before);
    editView();sync();toast('Started an empty layout. Undo to restore your furniture.');return;
  }
  if(replace){
-   Object.assign(p,{x:current.x,z:current.z,a:current.a,slot:current.slot});
+   if(stored(p)&&stored(current))p=swapPose(current,p.key);
+   else Object.assign(p,{x:current.x,z:current.z,a:current.a,slot:current.slot});
  }else if(!exact){
    p=vacant(p,pieces,storage,decor);
    if(!p)return toast('No clear spot nearby. Swap a piece or drag onto the floor.');
@@ -159,6 +161,7 @@ function place(p,replace=false,exact=false){
  toast(reason?reason+' · drag to adjust':(replace?replacing+' → ':'Added ')+pieceName(p));
 }
 function stockPiece(key){
+ if(library[key].storage)return stockStorage(key);
  const b=library[key],spot=anchors[b.category];
  return makePiece(key,...spot,stockAngle(b.category));
 }
@@ -167,7 +170,7 @@ function movePiece(x,z,a=current.a){
  commit(()=>Object.assign(current,{x,z,a:(a%360+360)%360}));
 }
 $('rotate').onclick=()=>movePiece(current.x,current.z,current.a+90);
-$('duplicate').onclick=()=>place({...current,slot:null});
+$('duplicate').onclick=()=>place({...current,slot:null,replaces:undefined});
 $('remove').onclick=()=>{if(current)commit(()=>{pieces.splice(pieces.indexOf(current),1);current=null})};
 for(const id of ['posX','posZ','angle'])$(id).onchange=()=>{
  if(!current)return;
@@ -181,15 +184,15 @@ function renderCards(){
  const order=Object.keys(singular),rank=k=>order.indexOf(library[k].category)*1000+stockKeys.indexOf(k);
  for(const key of stockKeys.slice().sort((a,b)=>rank(a)-rank(b))){
    const m=library[key];
-   if(category!=='All pieces'&&m.category!==category)continue;
-   if(![m.name,m.category,m.finish,sizeText(m,m.round)].join(' ').toLowerCase().includes(term))continue;
+   if(category!=='All pieces'&&m.category!==category&&!(category==='Storage'&&m.storage))continue;
+   if(!matches([m.name,m.category,m.finish,sizeText(m,m.round),m.storage?'storage':''].join(' '),term))continue;
    const card=document.createElement('article');
    card.className='card';card.dataset.key=key;
    card.innerHTML='<a target="_blank" rel="noopener noreferrer"></a><span></span><span></span><div class="actions"><button>+ Add</button><button class="replace">Swap</button></div>';
    const a=card.querySelector('a');a.textContent=m.name+' ↗';a.href=m.url;
    a.title='View '+m.name+' on IKEA UK';
    const info=card.querySelectorAll('span');
-   info[0].textContent=m.finish;info[1].textContent=sizeText(m,m.round);
+   info[0].textContent=m.finish;info[1].textContent=m.storage?storeSize(m)+' · '+m.price:sizeText(m,m.round);
    const img=document.createElement('img');img.alt=m.name+' '+m.finish;img.src=m.thumb;
    img.draggable=true;img.title='Drag onto the floor to place';
    img.ondragstart=e=>{e.dataTransfer.setData('application/x-2cc-piece',key);e.dataTransfer.effectAllowed='copy';$('stage').classList.add('dragging')};
@@ -252,6 +255,7 @@ for(const [key,{title,items}] of Object.entries(choices)){
    current=it;activeFurniture=true;
  });
 }
+$('lighting').onchange=update;
 $('walls').oninput=changed;$('labels').oninput=update;
 $('styling').onchange=()=>commit(()=>styled=$('styling').checked,false);
 $('storage').onchange=()=>commit(()=>storage=$('storage').checked,false);
@@ -341,6 +345,7 @@ view.onpointermove=e=>{
 function finishDrag(cancel=false){
  const d=drag;drag=null;
  if(!d)return;
+ update();
  if(!cancel&&!d.moved&&d.bathSlot){
    if(inBath())chooseItem('bath:'+d.bathSlot);
    else enterRoom('shower','bath:'+d.bathSlot);
@@ -386,7 +391,7 @@ for(const b of $('pad').children){
    e.preventDefault();keys.add(k);last=performance.now();update();
    try{b.setPointerCapture(e.pointerId)}catch{}
  };
- b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(k);
+ b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{keys.delete(k);update()};
  b.oncontextmenu=e=>e.preventDefault();
 }
 view.addEventListener('wheel',e=>{e.preventDefault();if(!drag)changeZoom(Math.exp(-e.deltaY*.001))},{passive:false});
@@ -407,7 +412,7 @@ window.onkeydown=e=>{
  if(mode==='walk'&&['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
    e.preventDefault();keys.add(k);update();return;
  }
- if(mode==='walk'||inBath()||measuring||!current)return;
+ if(mode==='walk'||inBath()||measuring||!current||mode==='room'&&roomSel!=='piece')return;
  if(k==='delete'||k==='backspace'){e.preventDefault();$('remove').click()}
  if(k==='r')$('rotate').click();
  const dir={arrowleft:[-1,0],arrowright:[1,0],arrowup:[0,-1],arrowdown:[0,1]}[k];
@@ -416,21 +421,21 @@ window.onkeydown=e=>{
    movePiece(current.x+step*dir[0],current.z+step*dir[1]);
  }
 };
-window.onkeyup=e=>keys.delete(e.key.toLowerCase());window.onblur=()=>{keys.clear();finishDrag()};
+window.onkeyup=e=>{if(keys.delete(e.key.toLowerCase()))update()};window.onblur=()=>{keys.clear();finishDrag()};
 
 // Export the open-top apartment with only the chosen mesh instances.
 function exportScene(){
  const scene={...doc,materials:copy(doc.materials),meshes:[],nodes:[],scenes:[{nodes:[]}],scene:0};
  scene.materials.forEach(m=>{
    const rgb=rgbFor(m);m.extras.srgb=rgb;
-   m.pbrMetallicRoughness.baseColorFactor=[...rgb.map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4),1];
+   m.pbrMetallicRoughness.baseColorFactor=[...rgb.map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4),m.pbrMetallicRoughness.baseColorFactor?.[3]??1];
  });
  for(const m of doc.meshes){
    const k=m.extras.layer;
    if(['ceiling','overhead','sills'].includes(k))continue;
    if(k==='storage'&&!storage)continue;
    if(isBath(k)&&!bathVisible(k,true))continue;
-   if(isFit(k)&&!fitShown(k,true))continue;
+   if(isFit(k)&&(!fitShown(k,true)||fitSlots[k.split(':')[1]].cat==='storage'&&!storage))continue;
    if(['furniture','highDecor','accessory'].includes(k)&&(!activeFurniture||!decor))continue;
    const dress=k.startsWith('dress:');
    const instances=library[k]||dress?(activeFurniture?pieces.filter(p=>dress?
@@ -455,5 +460,5 @@ $('download').onclick=()=>{
  a.href=URL.createObjectURL(new Blob([exportScene()],{type:'model/gltf-binary'}));
  a.download='2cc-layout.glb';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };
-setupRooms();renderCards();sync();
+setupRooms();renderCards();sync();ptRecover();
 new ResizeObserver(resize).observe($('stage'));reset('orbit');loadScene().catch(fail);

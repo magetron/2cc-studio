@@ -49,22 +49,27 @@ function program(v,f){
 const mesh=program(meshVS,meshFS),post=program(postVS,postFS),fbo=gl.createFramebuffer();
 const byLayer={};
 // One VAO per shared primitive. The depth pass is reused while orbiting.
-const shadow=program(meshVS,shadowFS), lightBuffer=gl.createFramebuffer(),lightTex=gl.createTexture();
-const shadowSize=Math.min(2048,gl.getParameter(gl.MAX_TEXTURE_SIZE));
-gl.bindTexture(gl.TEXTURE_2D,lightTex);
-gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,shadowSize,shadowSize);
-for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
-for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.LINEAR);
-gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);
-gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL);
-gl.bindFramebuffer(gl.FRAMEBUFFER,lightBuffer);
-gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,lightTex,0);
-gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
-if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Daylight depth buffer unavailable');
-gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-gl.bindTexture(gl.TEXTURE_2D,null);
-let dirtyLight=true,doc,bin;
-function changed(){dirtyLight=true;update()}
+const shadow=program(meshVS,shadowFS);
+function depthMap(size){
+ const buffer=gl.createFramebuffer(),texture=gl.createTexture();
+ gl.bindTexture(gl.TEXTURE_2D,texture);
+ gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,size,size);
+ for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
+ for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);
+ gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,texture,0);
+ gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
+ if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Daylight depth buffer unavailable');
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+ gl.bindTexture(gl.TEXTURE_2D,null);
+ return {texture,buffer,size};
+}
+const skyDepth=depthMap(min(2048,gl.getParameter(gl.MAX_TEXTURE_SIZE))),floorDepth=depthMap(1024);
+const areaDepth=depthMap(1024),garden=gl.createTexture(),surfaces=gl.createTexture();
+let dirtyLight=true,doc,bin,hd=false,fullSize=false,bedSun=false;
+function changed(){dirtyLight=true;ptGeometryDirty=true;update()}
 function rgbFor(m){
  const tone=bathMaterial(m)||fitMaterial(m)?.colour;
  if(tone)return [1,3,5].map(i=>parseInt(tone.slice(i,i+2),16)/255);
@@ -88,15 +93,18 @@ function drawMeshes(u,cut,depthOnly,reflection=false){
      low=NEAR_CUT;
    }
    const {move,turn,size}=pose(it);
+   const elevate=bathOffset(c),top=room?low:(c==='walls'||(c.startsWith('bath:shell:')&&!c.endsWith('floor')))&&cut<2.36?cut:10;
+   const shrink=cut<2.36&&['storage','doors','trim','tall'].includes(rule)?(rule==='trim'?cut/2.42:rule==='doors'?cut/2.7:max(.32,cut/2.36)):1;
+   // The path tracer collects the same placed geometry instead of drawing it.
+   if(ptCollect){ptCollect.push({item,move,turn,size,elevate,top,shrink});return}
    gl.uniform2fv(u.translation,move);gl.uniform2fv(u.rotation,turn);gl.uniform3fv(u.resizeMesh,size);
    if(!depthOnly){
      const m=materials[item.material];
      gl.uniform1f(u.pick,id/255);
-     gl.uniform3fv(u.tint,rgbFor(m));gl.uniform1i(u.kind,kindFor(m));
+     gl.uniform3fv(u.tint,rgbFor(m));gl.uniform1i(u.kind,kindFor(m));gl.uniform1i(u.finish,finishFor(m,rule));
+     if(ptGBuffer)gl.uniform2fv(u.surfaceParams,ptParams(m));
    }
-   gl.uniform1f(u.elevate,bathOffset(c));
-   gl.uniform1f(u.cut,room?low:(c==='walls'||(c.startsWith('bath:shell:')&&!c.endsWith('floor')))&&cut<2.36?cut:10);
-   gl.uniform1f(u.shrink,cut<2.36&&['storage','doors','trim','tall'].includes(rule)?(rule==='trim'?cut/2.42:rule==='doors'?cut/2.7:max(.32,cut/2.36)):1);
+   gl.uniform1f(u.elevate,elevate);gl.uniform1f(u.cut,top);gl.uniform1f(u.shrink,shrink);
    gl.bindVertexArray(item.vao);gl.drawElements(gl.TRIANGLES,item.count,gl.UNSIGNED_INT,item.start);
  }
  const glass=[];
@@ -105,24 +113,32 @@ function drawMeshes(u,cut,depthOnly,reflection=false){
    if(isBath(k)){
      if(room)continue;
      if(!bathVisible(k)&&!(reflection&&k==='bath:shell:return'))continue;
-     if(k.endsWith(':glass')){if(!depthOnly&&!reflection)glass.push(item);continue}
+     if(k.endsWith(':glass')){if(!depthOnly&&!reflection)glass.push([item,null]);continue}
      const slot=k.split(':')[1];
      const id=inBath()?bathSlots.indexOf(slot)+1:255;
      drawPart(item,null,id);
    }else if(isFit(k)){
      if(!inBath()&&!reflection&&fitShown(k))drawPart(item,null,181+fitOrder.indexOf(k.split(':')[1]));
-   }else if(!inBath()&&!reflection&&!k.includes(':')&&visible(k))drawPart(item);
+   }else if(!inBath()&&!reflection&&!k.includes(':')&&visible(k)){
+     if(materials[item.material].extras.surface===24){
+       if(!depthOnly)glass.push([item,null]);
+     }else drawPart(item);
+   }
  }
  if(!inBath()&&!reflection&&activeFurniture)pieces.forEach((it,j)=>{
-    for(const p of byLayer[it.key])drawPart(p,it,j+1);
+    for(const p of byLayer[it.key]){
+      if(materials[p.material].extras.surface===15){
+        if(!depthOnly)glass.push([p,it]);
+      }else drawPart(p,it,j+1);
+    }
     if(styled&&!it.w&&it.key.startsWith('stock:'))for(const p of byLayer['dress:'+it.key.slice(6)]||[])drawPart(p,it,j+1);
  });
- if(glass.length){
+ if(glass.length&&!ptCollect&&!ptGBuffer){
     // Blend after all opaque geometry. Keep the selection buffer readable through the screen.
     gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.NONE]);
     gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-    for(const p of glass)drawPart(p);
+    for(const [p,it] of glass)drawPart(p,it);
     gl.disable(gl.BLEND);gl.enable(gl.CULL_FACE);gl.depthMask(true);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
  }
@@ -153,7 +169,76 @@ function ensureStanding(){
  }
 }
 
+// Photo-scanned finishes from Poly Haven (CC0): oak, ash, linen and a woven upholstery.
+// Units 29-31 stay bound to them for every surface pass.
+const SCANS=__SCANS__,scanUnits={floorOak:29,pbr:30,pbrRough:31};
+async function loadScans(){
+ const img=async name=>{const i=new Image();i.src='data:image/jpeg;base64,'+SCANS[name];await i.decode();return i};
+ const names=['oak','ash','linen','hessian'];
+ const [colours,heights,roughs]=await Promise.all([names.map(img),['linen-height','hessian-height'].map(img),names.map(n=>img(n+'-rough'))].map(a=>Promise.all(a)));
+ const canvas=document.createElement('canvas'),c2=canvas.getContext('2d',{willReadFrequently:true});
+ // Colour in rgb and relief in alpha: the height map for fabrics, the grain tone for wood.
+ const pack=(colour,size,height)=>{
+   canvas.width=canvas.height=size;c2.imageSmoothingQuality='high';
+   c2.drawImage(colour,0,0,size,size);const rgba=c2.getImageData(0,0,size,size).data;
+   if(height){c2.drawImage(height,0,0,size,size);const h=c2.getImageData(0,0,size,size).data;for(let i=3;i<rgba.length;i+=4)rgba[i]=h[i-3]}
+   else{
+     const lum=i=>.2126*rgba[i]+.7152*rgba[i+1]+.0722*rgba[i+2],hist=new Uint32Array(256);
+     for(let i=0;i<rgba.length;i+=4)hist[lum(i)|0]++;
+     let lo=0,hi=255,sum=0;const n=rgba.length/4;
+     for(let v=0;v<256;v++){sum+=hist[v];if(sum<n*.02)lo=v;if(sum<n*.98)hi=v+1}
+     for(let i=0;i<rgba.length;i+=4)rgba[i+3]=clamp((lum(i)-lo)*255/max(1,hi-lo),0,255);
+   }
+   return rgba;
+ };
+ const aniso=gl.getExtension('EXT_texture_filter_anisotropic');
+ const params=target=>{
+   gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+   for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(target,k,gl.REPEAT);
+   if(aniso)gl.texParameterf(target,aniso.TEXTURE_MAX_ANISOTROPY_EXT,min(16,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+   gl.generateMipmap(target);
+ };
+ gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+ gl.activeTexture(gl.TEXTURE0+scanUnits.floorOak);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,2048,2048,0,gl.RGBA,gl.UNSIGNED_BYTE,pack(colours[0],2048));params(gl.TEXTURE_2D);
+ gl.activeTexture(gl.TEXTURE0+scanUnits.pbr);gl.bindTexture(gl.TEXTURE_2D_ARRAY,gl.createTexture());
+ gl.texStorage3D(gl.TEXTURE_2D_ARRAY,11,gl.RGBA8,1024,1024,4);
+ colours.forEach((c,i)=>gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,1024,1024,1,gl.RGBA,gl.UNSIGNED_BYTE,pack(c,1024,heights[i-2])));
+ params(gl.TEXTURE_2D_ARRAY);
+ gl.activeTexture(gl.TEXTURE0+scanUnits.pbrRough);gl.bindTexture(gl.TEXTURE_2D_ARRAY,gl.createTexture());
+ gl.texStorage3D(gl.TEXTURE_2D_ARRAY,10,gl.R8,512,512,4);
+ roughs.forEach((r,i)=>gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,512,512,1,gl.RED,gl.UNSIGNED_BYTE,r));
+ params(gl.TEXTURE_2D_ARRAY);
+ gl.activeTexture(gl.TEXTURE0);
+ gl.useProgram(mesh.p);for(const [k,unit] of Object.entries(scanUnits))gl.uniform1i(mesh.u[k],unit);
+}
+// Which scanned finish a material uses: 1 oak, 2 ash, 3 linen, 4 woven upholstery, 0 none.
+const scanFinish=new Map();
+function finishFor(m,rule){
+ const key=m.name+'|'+(rule==='seat');
+ if(!scanFinish.has(key)){
+   const k=kindFor(m),n=m.name;let f=0;
+   if(k===10&&!/rattan|wicker|bamboo/i.test(n))f=/ash|birch|beech|pine|white|kallax/i.test(n)&&!/black/i.test(n)?2:1;
+   else if((k===11||k===17)&&!/mesh/i.test(n))
+     f=/gunnared|hakebo|knisa|nordvalla|vissle|faringe|kilanda|tresund|murum|upholstery|felt/i.test(n)||rule==='seat'&&!/cushion|chalk|piping|linen/i.test(n)?4:3;
+   scanFinish.set(key,f);
+ }
+ return scanFinish.get(key);
+}
 async function loadScene(){
+ const landscape=new Image();
+ landscape.src='data:image/jpeg;base64,__GARDEN__';
+ const finishes=new Image();
+ finishes.src='data:image/jpeg;base64,__SURFACES__';
+ await Promise.all([landscape.decode(),finishes.decode(),loadScans()]);
+ for(const [img,tex,unit] of [[landscape,garden,6],[finishes,surfaces,8]]){
+   gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,tex);
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);
+   for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.MIRRORED_REPEAT);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+   gl.generateMipmap(gl.TEXTURE_2D);
+ }
+ gl.activeTexture(gl.TEXTURE0);
  const stream=new Blob([Uint8Array.from(atob(encoded),x=>x.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'));
  const raw=await new Response(stream).arrayBuffer();
  const n=new DataView(raw).getUint32(12,true);
@@ -172,6 +257,7 @@ async function loadScene(){
    });
    const layer=item.extras.layer;
    parts.push({category:layer,material:p.material,vao,count:data.accessors[p.indices].count,start:offset(p.indices),
+     pos:offset(p.attributes.POSITION),vertices:data.accessors[p.attributes.POSITION].count,
      side:sideOf(item.name||'',layer),minY:data.accessors[p.attributes.POSITION].min?.[1]??0});
  }
  for(const p of parts)(byLayer[p.category]??=[]).push(p);
@@ -194,11 +280,14 @@ function sizeMirror(){
  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Mirror buffer unavailable');
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
 }
-function resize(){
+function resize(full=false){
  if(!sceneReady)return;
  width=view.clientWidth;height=view.clientHeight;
  if(width<1||height<1)return;
- ratio=min(max(1.4,devicePixelRatio),2,Math.sqrt(4200000/(width*height)));
+ fullSize=hd&&full===true;
+ const maxSide=min(2560,gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+ ratio=fullSize?min(maxSide/max(width,height),Math.sqrt((ptSupported()?ptPixelBudget():4608000)/(width*height))):
+   hd?min(1.15,Math.sqrt(1500000/(width*height))):min(max(1.4,devicePixelRatio),2,Math.sqrt(4200000/(width*height)));
  view.width=overlay.width=Math.round(width*ratio);view.height=overlay.height=Math.round(height*ratio);
  ctx.setTransform(ratio,0,0,ratio,0,0);sizeMirror();
  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
@@ -215,7 +304,61 @@ function resize(){
  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Graphics buffer unavailable');
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);update();
 }
-function update(){if(!frame&&sceneReady)frame=requestAnimationFrame(draw)}
+// Draw immediately on input, then accumulate subpixel samples on the retained canvas.
+// Moving, dragging or resizing invalidates the remaining samples.
+const samples=[[0,0],[.33,.12],[-.33,-.12],[-.12,.33],[.12,-.33],[-.39,.38],[.39,-.38],[.19,.39],[-.19,-.39]];
+for(let i=samples.length;i<17;i++)samples.push([i*.754877666%1-.5,i*.569840296%1-.5]);
+let refineTimer=0,nextSample=0;
+function setHD(on){
+ hd=on;
+ $('stage').classList.toggle('photograph',hd);pressed('hd',hd);
+ $('saveHD').hidden=!hd;
+ if(hd)panel(false);
+ else ptRelease();
+ resize();
+}
+function photoProgress(complete,share=0){
+ const b=$('saveHD');
+ b.disabled=!complete;
+ b.textContent=complete?'Save PNG':share>0?'Rendering '+Math.floor(100*share)+'%':'Rendering…';
+ b.title=complete?'Save '+view.width+' × '+view.height+' pixels':'Hold the camera still for the final image';
+}
+$('hd').onclick=()=>{
+ if(mode!=='walk')reset('walk',mode==='room'?({living:0,open:0,kitchen:1,bedroom:2,walkin:3,office:4,shower:5,hall:6})[studioRoom]??0:walkIndex);
+ setHD(!hd);view.focus();
+};
+$('saveHD').onclick=()=>{
+ if(!hd||!fullSize||$('saveHD').disabled)return;
+ const filename='2cc-'+rooms[walkIndex][0].toLowerCase().replace(/[^a-z0-9]+/g,'-')+'.png';
+ view.toBlob(blob=>{
+   if(!blob)return toast('Could not save this image.');
+   const a=document.createElement('a');
+   a.href=URL.createObjectURL(blob);a.download=filename;a.click();
+   setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+ },'image/png');
+};
+function update(){
+ clearTimeout(refineTimer);nextSample=0;ptSchedule();
+ if(hd)photoProgress(false);
+ if(fullSize&&(!hd||keys.size||drag))return resize();
+ if(!frame&&sceneReady)frame=requestAnimationFrame(draw);
+}
+function refine(i){
+ if(mode==='plan'||frame||drag||keys.size)return;
+ if(hd&&!fullSize){
+   refineTimer=setTimeout(()=>{if(hd&&!frame&&!drag&&!keys.size)resize(true)},180);
+   return;
+ }
+ const traced=ptActive(),total=traced?ptTarget():hd?samples.length:touchScreen()?5:9;
+ if(i+1>=total){
+   if(hd)photoProgress(true);
+   return;
+ }
+ if(traced)photoProgress(false,(i+1)/total);
+ refineTimer=setTimeout(()=>{
+   if(!frame&&!drag&&!keys.size){nextSample=i+1;frame=requestAnimationFrame(draw)}
+ },traced?0:i?12:150);
+}
 function visible(c){
  if(isBath(c))return bathVisible(c);
  if(isFit(c))return fitShown(c);
@@ -228,8 +371,21 @@ function visible(c){
  if(cut&&['windows','lintel','highDecor','wallArt','upper','accessory'].includes(c))return false;
  return true;
 }
+// Low-discrepancy source points on a window or a ceiling light.
+function lightSample(i,eye){
+ const x=(.5+i*.754877666)%1,y=(.5+i*.569840296)%1;
+ const [u,,v]=eye,office=v>6.21&&u<2.52,bed=u>3.55&&v<6.21;
+ const bath=u>2.586&&u<4.317&&v>7.33,hall=v>6.21&&u>2.52&&!bath;
+ if($('lighting').selectedIndex===2||hall||bath){
+   const [a,b]=bath?[3.64,7.84]:hall?[4.65,6.78]:office?[1.215,7.725]:bed?[5.2,3.6]:v<3?[1.72,1.91]:[1.69,4.503];
+   return [[a+.68*(x-.5),2.19,b+.68*(y-.5)],[0,-1,0]];
+ }
+ if(office)return [[.11,1.14+.86*y,7.+1.33*x],[1,0,0]];
+ if(bed)return [[4.2+1.6*x,.77+1.23*y,.235*(4.2+1.6*x)+.13],[-.229,0,.973]];
+ return [[.11,.84+1.16*y,2.55+2.41*x],[1,0,0]];
+}
 function draw(now){
- frame=0;
+ const sample=nextSample;nextSample=0;frame=0;
  const walk=mode==='walk',plan=mode==='plan',cut=walk||mode==='room'?10:plan?.21:+$('walls').value;
  if(walk&&keys.size){
    const dt=clamp((now-last)/1000,.001,.05);
@@ -241,7 +397,11 @@ function draw(now){
    update();
  }
  last=now;
- const R=[cos(yaw),0,sin(yaw)],U=[sin(yaw)*sin(pitch),cos(pitch),-cos(yaw)*sin(pitch)],F=[sin(yaw)*cos(pitch),-sin(pitch),-cos(yaw)*cos(pitch)];
+ // Architectural shift lens. Keep verticals parallel near eye level and let
+ // the camera pitch naturally when the viewer looks up or down further.
+ const shift=walk&&hd?clamp(pitch,-.24,.24):0;
+ const tilt=pitch-shift;
+ const R=[cos(yaw),0,sin(yaw)],U=[sin(yaw)*sin(tilt),cos(tilt),-cos(yaw)*sin(tilt)],F=[sin(yaw)*cos(tilt),-sin(tilt),-cos(yaw)*cos(tilt)];
  const eye=walk?[walkPos[0],1.55,walkPos[1]]:centre.map((v,i)=>v-17*F[i]);
  const aspect=width/height;
  span=mode==='room'?max(roomSpan[0],roomSpan[1]/aspect)/zoom:(plan?10.6:10.95)*max(1,.98/aspect)/zoom;
@@ -249,19 +409,54 @@ function draw(now){
  function use({p,u}){
   gl.useProgram(p);gl.uniform3fv(u.eye,eye);gl.uniformMatrix3fv(u.basis,false,[...R,...U,...F]);
   gl.uniform1i(u.perspective,walk);gl.uniform2f(u.scale,sy/aspect,sy);
+  if(p!==shadow.p){
+    gl.uniform1f(u.passIndex,sample);
+    gl.uniform1f(u.lensShift,Math.tan(shift)*sy);
+  }
+  if(p===mesh.p){
+    gl.uniform1i(u.lightMode,$('lighting').selectedIndex);
+    gl.uniform4f(u.lamps,...['light-living','light-kitchen','light-office','sconces'].map(k=>fit[k]==='off'?0:1));
+    const jitter=samples[sample%samples.length];
+    gl.uniform2f(u.subpixel,2*jitter[0]/view.width,2*jitter[1]/view.height);
+  }
+ }
+ if(ptActive()){
+   // Path-traced HD image: accumulate one more light sample, denoise and display.
+   ptRender(sample,eye,use);
+   refine(sample);ctx.clearRect(0,0,width,height);
+   return;
  }
  gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
- if(dirtyLight){
-    gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,null);
-    gl.viewport(0,0,shadowSize,shadowSize);gl.bindFramebuffer(gl.FRAMEBUFFER,lightBuffer);
-    gl.clear(gl.DEPTH_BUFFER_BIT);gl.cullFace(gl.FRONT);use(shadow);drawMeshes(shadow.u,cut,true);gl.cullFace(gl.BACK);
-    dirtyLight=false;
+ const bedroom=walk&&eye[0]>3.55&&eye[2]<6.21;
+ if(dirtyLight||bedSun!==bedroom){
+    bedSun=bedroom;
+    gl.cullFace(gl.FRONT);use(shadow);gl.uniform1i(shadow.u.fromArea,0);
+    for(const [map,unit,overhead] of [[skyDepth,3,false],[floorDepth,5,true]]){
+      gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,null);
+      gl.viewport(0,0,map.size,map.size);gl.bindFramebuffer(gl.FRAMEBUFFER,map.buffer);
+      gl.clear(gl.DEPTH_BUFFER_BIT);gl.uniform1i(shadow.u.overhead,overhead);drawMeshes(shadow.u,cut,true);
+    }
+    gl.cullFace(gl.BACK);dirtyLight=false;
+ }
+ const detailed=walk&&hd&&fullSize;
+ const [source,axis]=lightSample(sample,eye);
+ if(detailed){
+   gl.cullFace(gl.FRONT);use(shadow);
+   gl.uniform1i(shadow.u.fromArea,1);gl.uniform3fv(shadow.u.emitter,source);gl.uniform3fv(shadow.u.emitAxis,axis);
+   gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,null);
+   gl.viewport(0,0,areaDepth.size,areaDepth.size);gl.bindFramebuffer(gl.FRAMEBUFFER,areaDepth.buffer);
+   gl.clear(gl.DEPTH_BUFFER_BIT);drawMeshes(shadow.u,cut,true);gl.cullFace(gl.BACK);
  }
  gl.viewport(0,0,view.width,view.height);gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
  gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  use(mesh);
  gl.uniform1i(mesh.u.plan,plan);
- gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,lightTex);gl.uniform1i(mesh.u.lightDepth,3);
+ gl.uniform1i(mesh.u.fromArea,detailed);gl.uniform3fv(mesh.u.emitter,source);gl.uniform3fv(mesh.u.emitAxis,axis);
+ gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,garden);gl.uniform1i(mesh.u.garden,6);
+ gl.activeTexture(gl.TEXTURE8);gl.bindTexture(gl.TEXTURE_2D,surfaces);gl.uniform1i(mesh.u.surfaces,8);
+ gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,areaDepth.texture);gl.uniform1i(mesh.u.areaDepth,7);
+ gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,skyDepth.texture);gl.uniform1i(mesh.u.lightDepth,3);
+ gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,floorDepth.texture);gl.uniform1i(mesh.u.floorDepth,5);
  const reflect=(inBath()||(walk&&roomName(...walkPos)==='Shower'))&&bath.mirror!=='off';
  const plane=2.604+({halo:.046,pill:.036,lettan:.01,enhet:.166,hemnes:.163,original:.14}[bath.mirror]||0);
  const lift=bathOffset('bath:mirror:');
@@ -296,10 +491,12 @@ function draw(now){
  gl.uniform3fv(post.u.accent,pieceMarked&&!fitMarked&&!inBath()&&warning()?[.88,.28,.12]:[.045,.49,.39]);
  gl.uniform2f(post.u.pixel,1/view.width,1/view.height);
  targets.forEach((t,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(post.u[['cTex','nTex','dTex'][i]],i)});
+ if(sample){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)}
  gl.drawArrays(gl.TRIANGLES,0,3);
+ gl.disable(gl.BLEND);refine(sample);
  ctx.clearRect(0,0,width,height);
  if(plan)annotate();
- if(walk)map();
+ if(walk&&!hd)map();
 }
 function move(dx,dz){
  const clear=canStand;
@@ -347,11 +544,12 @@ function annotate(){
 }
 
 function reset(next=mode,i=walkIndex,ruler=false){
+ if(hd&&next!=='walk')setHD(false);
  mode=next;walkIndex=i;measuring=ruler;points=[];keys.clear();drag=null;zoom=1;
  const r=rooms[i],walk=mode==='walk',plan=mode==='plan';
  for(let id of ['orbit','plan','walk'])pressed(id,id===mode);
  pressed('roomsTab',mode==='room');
- $('map').hidden=!walk;$('labelRow').hidden=!plan;$('wallRow').hidden=walk||plan||mode==='room';
+ $('lighting').hidden=plan;$('map').hidden=!walk;$('labelRow').hidden=!plan;$('wallRow').hidden=walk||plan||mode==='room';
  $('stamp').textContent=walk?r[0]:plan?'Plan   /   Approximate':'First floor   /   3D';
  view.style.cursor=ruler?'crosshair':walk?'move':'grab';
  $('guide').textContent=walk?'W A S D to move  ·  Drag to look  ·  Esc to exit':ruler?'Click two points  ·  Click again to restart  ·  Esc to exit':plan?'Drag furniture to move · Drag floor to pan':'Drag furniture to move · Drag floor to orbit · Scroll to zoom';

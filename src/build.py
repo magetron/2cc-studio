@@ -8,6 +8,7 @@ import bathroom
 import pieces
 import dining
 import fittings
+import storage
 from catalogue import catalogue
 from thumbnails import render, swatch
 
@@ -70,12 +71,17 @@ for slot in fittings.slots.values():
         elif spec['key']!='off':
             spec['thumb']=render(spec['layer'],spec.get('turn',0))
 raw = geometry.glb()
-html=read('viewer.html').replace('/*SHADERS*/',read('shaders.js')).replace('/*APP*/',read('planner.js')+'\n'+read('viewer.js')+'\n'+read('bathroom.js')+'\n'+read('rooms.js')+'\n'+read('layouts.js')+'\n'+read('studio.js'))
+html=read('viewer.html').replace('/*SHADERS*/',read('shaders.js')).replace('/*APP*/',read('planner.js')+'\n'+read('viewer.js')+'\n'+read('pathtrace.js')+'\n'+read('bathroom.js')+'\n'+read('rooms.js')+'\n'+read('storage.js')+'\n'+read('layouts.js')+'\n'+read('studio.js'))
 html=html.replace('__BATH__',json.dumps(bathroom.options,separators=(',',':')))
 html=html.replace('__BATHLISTED__',json.dumps(bathroom.listed,separators=(',',':')))
 html=html.replace('__FIT__',json.dumps(fittings.slots,separators=(',',':')))
 html=html.replace('__OPENING__',json.dumps(opening,separators=(',',':')))
 html=html.replace('__SCENE__',base64.b64encode(gzip.compress(raw,6,mtime=0)).decode())
+html=html.replace('__GARDEN__',base64.b64encode((src/'garden.jpg').read_bytes()).decode('ascii'))
+html=html.replace('__SURFACES__',base64.b64encode((src/'surfaces.jpg').read_bytes()).decode('ascii'))
+# Photo-scanned finishes from Poly Haven (CC0), reduced for the page.
+scans={f.stem:base64.b64encode(f.read_bytes()).decode('ascii') for f in sorted((src/'textures').glob('*.jpg'))}
+html=html.replace('__SCANS__',json.dumps(scans,separators=(',',':')))
 html=html.replace('__OBJECTS__',json.dumps(geometry.obstacles,separators=(',',':')))
 html=html.replace('__CATALOGUE__',json.dumps(catalogue,separators=(',',':')))
 html=html.replace('__CHOICES__',json.dumps(model.choices,ensure_ascii=True))

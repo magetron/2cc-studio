@@ -150,7 +150,10 @@ for key,title,size,w,d,h,wood,slug in [
     center=X+d/2
     front=X+d-.018
     bottom=top-h
-    block(wood,X,B-w/2+.013,front-.02,B+w/2-.013,bottom,top-.079,.005)
+    # Leave a recess below the rim for the bowl and drain.
+    block(wood,X,B-w/2+.013,front-.02,B+w/2-.013,bottom,top-.112,.005)
+    for side in (-1,1):
+        box(wood,(X+front-.02)/2,top-.096,B+side*(w/2-.024),d-.038,.036,.022,.002)
     dh=(h-.082)/2
     for i in range(2):
         mid=bottom+dh*(i+.5)

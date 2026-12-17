@@ -179,7 +179,7 @@ const layoutPieces=(l,mode)=>l.id==='now'?nordic().filter(inOpenArea):l[mode].ma
 const pieceSignature=list=>list.map(p=>[p.key,p.x.toFixed(2),p.z.toFixed(2),((p.a%360)+360)%360].join()).sort().join('|');
 // Which layout, if any, the open space matches now.
 function currentLayout(){
- const now=pieceSignature(pieces.filter(inOpenArea));
+ const now=pieceSignature(pieces.filter(p=>inOpenArea(p)&&!stored(p)));
  for(const l of LAYOUTS)for(const mode of l.id==='now'?['everyday']:['everyday','guests'])
    if(pieceSignature(layoutPieces(l,mode))===now)return {id:l.id,mode};
  return null;
@@ -204,7 +204,7 @@ function applyLayout(id,mode){
  const l=LAYOUTS.find(l=>l.id===id),list=layoutPieces(l,mode);
  const first=studioRoom!=='open';
  commit(()=>{
-   pieces=pieces.filter(p=>!inOpenArea(p)).concat(list);
+   pieces=pieces.filter(p=>!inOpenArea(p)||stored(p)).concat(list);
    current=list.find(p=>isTable(p))||null;roomSel=null;split={...split,open:true};
  },false);
  if(first){enterRoom('open');roomCamera('above')}

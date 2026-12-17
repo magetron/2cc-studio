@@ -260,6 +260,8 @@ ikea('kleppstad', 'KLEPPSTAD', '117 × 55 × 176 cm · white, 3 doors', 'kleppst
 carcass('Enamel', 1.17, .55, 1.76, .06)
 doors('Enamel', 1.17, .55, 1.76, 3, .06, handle='Satin black')
 
+none('Clear wardrobe recess')
+
 slot('curtains', 'bedroom', 'Curtains', 'highDecor', 'Angled facade', (5.0,5*SLOPE), A)
 listed('Linen drapes', 'Ivory', turn=A)
 
@@ -373,3 +375,11 @@ for i in range(5):
 none('Bare floor')
 
 order = list(slots)
+
+# Existing cupboards can be cleared or replaced by movable storage in the same recess.
+slot('hallstore', 'hall', 'Hall cupboards', 'storage', 'Hall cupboards back', (5.56,8.095), pi)
+listed('Two fitted stores', '217 × 90.5 cm (estimate)', turn=pi)
+none('Clear hall recess')
+slot('officestore', 'office', 'Office cupboard', 'storage', 'Study and shower', (.3025,9.155), pi)
+listed('Corner cupboard', '59.5 × 60 cm (estimate)', turn=pi)
+none('Clear study corner')

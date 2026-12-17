@@ -110,7 +110,7 @@ function frameRoom(){
  roomSpan=[h*1.18,(r[1]-r[0])*1.06];
 }
 const roomViewNames=()=>studioRoom==='shower'?[['room','Room'],['vanity','Mirror wall'],['shower','Shower wall'],['above','Above']]:
- [['room','Room'],['turn','Turn 90°'],['above','Above']];
+ [['room','Room'],['turn','Turn 90°'],['above','Above'],['eye','Eye level']];
 function roomCamera(which){
  roomView=which;
  if(studioRoom==='shower')bathCamera(which);
@@ -123,6 +123,7 @@ function roomCamera(which){
  changed();
 }
 function enterRoom(room,sel=null){
+ storeOpen=storeOpen&&mode==='room'&&room!=='shower'&&!sel;storeTarget='add';
  studioRoom=resolveRoom(room);roomSel=sel;showFocus=!!sel;
  if(sel?.startsWith('bath:'))bathSlot=sel.slice(5);
  reset('room');
@@ -143,7 +144,12 @@ function setRoomMode(){
    const views=$('roomViews');views.replaceChildren();
    for(const [id,label] of roomViewNames()){
      const b=document.createElement('button');b.id='view-'+id;b.dataset.view=id;b.textContent=label;
-     b.onclick=()=>roomCamera(id);views.appendChild(b);
+     b.onclick=()=>{
+       if(id==='eye'){
+          reset('walk',({living:0,kitchen:1,open:0,bedroom:2,walkin:3,office:4,hall:6})[studioRoom]);
+          panel(false);view.focus();
+       }else roomCamera(id);
+     };views.appendChild(b);
    }
    setAddCategory();roomCamera('room');roomRefresh();
  }else showFocus=false;
@@ -183,9 +189,10 @@ function swapPose(old,key){
    a=f.a;
    if(f.at)[x,z]=f.at;
    else{const v=frontOf(a);x=f.back[0]+v[0]*d/2;z=f.back[1]+v[1]*d/2}
- }else if(backed.includes(m.category)){
+ }else if(m.storage||backed.includes(m.category)){
    const v=frontOf(a),grow=(d-dimensions(old).d)/2;x+=v[0]*grow;z+=v[1]*grow;
  }
+ if(m.storage)return {...makePiece(key,x,z,a,old.slot),replaces:old.replaces};
  return makePiece(key,Math.round(x*100)/100,Math.round(z*100)/100,a,old.slot);
 }
 function swapPiece(key){
@@ -196,6 +203,7 @@ function swapPiece(key){
    return toast('Removed '+name);
  }
  if(key===current.key&&!current.w)return;
+ if(stored(current)&&library[key]?.storage&&current.replaces){storeTarget="piece";return chooseStorage(key)}
  const before=pieceName(current),p=swapPose(current,key);
  commit(()=>{pieces[pieces.indexOf(current)]=p;current=p;roomSel='piece'});
  const reason=warning();
@@ -203,6 +211,7 @@ function swapPiece(key){
 }
 const stockAngle=cat=>({Desks:180,Media:180,Beds:90,Bedside:90})[cat]||0;
 function addToRoom(key){
+ if(library[key].storage){storeTarget='add';return chooseStorage(key)}
  const m=library[key],box=roomBox(studioRoom),spot=anchors[m.category];
  const here=spot&&roomOf[roomName(...spot)]===studioRoom;
  const [x,z]=here?spot:[(box[0]+box[2])/2,(box[1]+box[3])/2];
@@ -210,6 +219,7 @@ function addToRoom(key){
 }
 // ---------------------------------------------------------------- panel
 function chooseItem(sel){
+ if(storeOpen){storeTarget=sel.startsWith('fit:')&&niches[sel.slice(4)]?sel.slice(4):'add';if(storeTarget==='add')storeOpen=false}
  roomSel=sel;showFocus=true;
  if(sel.startsWith('bath:'))bathSlot=sel.slice(5);
  roomRefresh();$('sidebar').scrollTop=0;panel(true);update();
@@ -238,7 +248,7 @@ function optionCard({key,name,size,price,thumb,tag,on,click,label}){
 const roomPieces=()=>activeFurniture?pieces.filter(p=>roomOf[roomName(p.x,p.z)]===studioRoom):[];
 function itemList(){
  if(studioRoom==='shower')return bathSlots.map(k=>({sel:'bath:'+k,title:bathNames[k],now:bathItem(k).name}));
- const list=roomPieces().map(p=>({sel:'piece',piece:p,title:singular[categoryOf(p)]||'Furniture',now:pieceName(p)}));
+ const list=roomPieces().map(p=>({sel:'piece',piece:p,title:singular[categoryOf(p)]||categoryOf(p),now:pieceName(p)}));
  for(const k of fitOrder){
    const s=fitSlots[k];
    if(fitRoom(s)===studioRoom)list.push({sel:'fit:'+k,title:s.name,now:fitOption(k).name});
@@ -258,7 +268,14 @@ function selectedOptions(){
    return {title:s.name,now:sel.name,url:sel.url,note:s.note,id:roomSel,
      cards:s.options.map(o=>({key:o.key,name:o.name,size:o.size,price:o.price,thumb:o.thumb,
        tag:o.key==='off'?'':o.key==='listed'?'As listed':o.ikea?'IKEA':'Not IKEA',on:o.key===sel.key,
-       click:()=>{if(fit[slot]!==o.key)commit(()=>{fit={...fit,[slot]:o.key}},false)}}))};
+       click:()=>{if(fit[slot]!==o.key)commit(()=>{
+         if(niches[slot]){
+           pieces=pieces.filter(p=>p.replaces!==slot);
+           if(!pieces.includes(current))current=null;
+           if(o.key!=='off'&&s.cat==='storage')storage=true;
+         }
+         fit={...fit,[slot]:o.key};
+       },false)}}))};
  }
  if(!current)return null;
  const p=current,cat=categoryOf(p);
@@ -269,7 +286,7 @@ function selectedOptions(){
      price:m.price,thumb:m.thumb,tag:original?(+i?'Not IKEA':'As listed'):'IKEA',on:k===p.key&&!p.w,click:()=>swapPiece(k)};
  });
  cards.push({key:'off',name:'None',size:'Remove this piece',click:()=>swapPiece('off')});
- return {title:singular[cat]||'Furniture',now:pieceName(p),url:p.w?null:library[p.key].url,id:'piece:'+p.key+':'+pieces.indexOf(p),
+ return {title:singular[cat]||cat,now:pieceName(p),url:p.w?null:library[p.key].url,id:'piece:'+p.key+':'+pieces.indexOf(p)+':'+(p.w||0),
    note:warning()?warning()+' · drag the piece in the view to clear it.':'',cards};
 }
 function renderTabs(){
@@ -339,7 +356,7 @@ function roomRefresh(){
      for(let j=0;j<buttons.length;j++)buttons[j].setAttribute('aria-pressed',String(j===bath[k]));
    }
  }else renderAdd();
- $('restoreRoom').disabled=!favourite;
+ $('restoreRoom').disabled=!favourite;storagePanel();
 }
 function renderAdd(){
  const grid=$('addGrid'),cat=$('addCategory').value;
@@ -351,7 +368,7 @@ function renderAdd(){
  }));
 }
 function setupRooms(){
- setupBath();setupLayouts();
+ setupBath();setupLayouts();setupStorage();
  $('openPlan').onchange=()=>{
    const open=$('openPlan').checked;
    commit(()=>{split={...split,open}},false);
@@ -368,6 +385,7 @@ function setupRooms(){
    if(!splitBefore)return;
    record(splitBefore);splitBefore=null;sync();
  };
+ for(const c of storageTypes)singular[c]=c;
  for(const c of Object.keys(singular))$('addCategory').add(new Option(singular[c],c));
  $('addCategory').onchange=renderAdd;
  $('roomsTab').onclick=()=>{

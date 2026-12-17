@@ -4,7 +4,7 @@ the published external size; shapes, joinery and colours are approximations.
 Front faces +z, the floor is y = 0, and the footprint is centred on the origin.
 """
 from math import cos, sin, pi
-from geometry import mat, box, block, rod, cyl
+from geometry import bedlinen, pillow, mat, box, block, rod, cyl
 from catalogue import product, disc
 
 mat('Knisa grey', '5c5e60', 11)
@@ -32,9 +32,10 @@ def legs(m, w, d, h, r, inset=.04, s=None, y=0):
 
 def bedding(W, D, top, head_z):
     box('Chalk', 0, top-.1, head_z+D/2, W, .2, D, .05)
-    box('Linen', 0, top+.02, head_z+D*.62, W+.04, .06, D*.64, .025)
+    bedlinen('Linen', W+.065, head_z+D*.29, head_z+D*.966, top+.069, .116, .062)
+    bedlinen('Chalk', W+.078, head_z+D*.29, head_z+D*.41, top+.096, .122, .074, compact=True)
     for s in (-1, 1):
-        box('Chalk', s*W*.24, top+.07, head_z+.27, W*.44, .13, .38, .055)
+        pillow('Chalk',s*W*.24,top+.077,head_z+.27,W*.47,.42,.176,1.38,.022*s)
 
 # ---------------------------------------------------------------- beds (head at -z)
 def bed(m, w, d, head, foot, under, style):

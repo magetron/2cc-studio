@@ -81,14 +81,16 @@ const roomName=(x,z)=>z>6.22?(x<2.51?'Office':z>7.27&&x<4.4?'Shower':'Hall'):x>6
 // Chairs and benches may slide under a dining table.
 const seating=it=>['Chairs','Benches'].includes(library[it.key].category);
 const tucks=(a,b)=>seating(a)&&library[b.key].category==='Dining'||seating(b)&&library[a.key].category==='Dining';
-function conflicts(it,list,storage=true,decor=true){
+function conflicts(it,list,storage=true,decor=true,omitSlot=null){
  const boxes=footprints(it);
  for(const b of boxes){
    if(b.round ? !inFlat(b.x,b.z) : corners(b).some(([x,z])=>!inFlat(x,z)))return 'Outside the apartment';
    for(const f of fixtures){
      if(isBath(f.k)&&!bathVisible(f.k,true))continue;
      if(isFit(f.k)){
-       const cat=fitSlots[f.k.split(':')[1]].cat;
+       const slot=f.k.split(':')[1];
+       if(slot===omitSlot)continue;
+       const cat=fitSlots[slot].cat;
        if(!fitShown(f.k,true)||(cat==='storage'&&!storage)||(cat==='furniture'&&!decor))continue;
      }
      if((f.k==='storage'&&!storage)||(f.k==='furniture'&&!decor))continue;

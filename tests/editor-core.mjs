@@ -38,7 +38,7 @@ class Element{
  querySelector(key){return key==='.replace'?this.tags.button[1]:this.tags[key][0]}
  querySelectorAll(key){return this.tags[key]}
  add(o){this.options.push(o)}
- click(){if(!this.disabled)this.onclick?.({})}
+ click(){if(!this.disabled)this.onclick?.({stopPropagation(){}})}
  setAttribute(k,v){this[k]=v}
  getAttribute(k){return this[k]}
  appendChild(e){this.children.push(e)}
@@ -61,7 +61,7 @@ return {window,innerWidth,devicePixelRatio,document,localStorage,Option,$,Resize
 function exercise(){
 let count=0;
 function check(b,t){if(!b)throw Error(t);count++}
-check($('products').children.length===62,'catalogue');
+check($('products').children.length===131,'catalogue');
 check(pieces.every(p=>!conflicts(p,pieces)),'initial clearance');
 const card=k=>$('products').children.find(c=>c.dataset.key==='stock:'+k);
 const clickSwap=k=>card(k).querySelector('.replace').click();
@@ -84,7 +84,7 @@ $('duplicate').click();check(pieces.length===13&&!warning(),'duplicate');
 $('customW').value='131';$('customD').value='56';$('customH').value='72';
 $('tableForm').onsubmit({submitter:$('customSwap'),preventDefault(){}});
 check(Math.abs(pose(current).size[0]*library[current.key].w-1.31)<1e-6,'custom sizing');
-$('query').value='TONSTAD';renderCards();check($('products').children.length===3,'filter');
+$('query').value='TONSTAD';renderCards();check($('products').children.length===4,'filter');
 $('query').value='';renderCards();
 for(let i=0;i<6;i++){
  loadScheme(i);reset('walk',0);draw(20);
@@ -209,5 +209,75 @@ $('itemGrid').children.find(c=>c.dataset.key==='oppejen').click();
 check(bath.screen==='oppejen'&&bath.name==='Custom','bath swap');
 restore(starting);check(bath.name==='As listed'&&bath.tile===4,'bath as listed');
 reset('orbit');
+// All storage instances share the same transforms and collisions as the rest of the flat.
+check(storageKeys.length===69&&storageTypes.length===12,'storage choices');
+$('category').value='Storage';$('query').value='besta';renderCards();
+check($('products').children.length===3,'accent-insensitive storage search');
+$('category').value='All pieces';$('query').value='';renderCards();
+const storageButton=key=>$('storeGrid').children.find(b=>b.dataset.key==='stock:st-'+key).children.find(t=>t.onclick);
+enterRoom('office');chooseItem('fit:officestore');$('moreStorage').click();
+check(!$('storeBrowser').hidden&&storeTarget==='officestore','cupboard picker');
+check(storageButton('billy80').disabled&&!storageButton('billy40').disabled,'alcove width');
+$('storeQuery').value='billy';$('storeWidth').value='41';$('storeWidth').oninput();
+check($('storeGrid').children.length===1,'filter width');
+$('storeClear').click();$('clearOnly').checked=true;$('clearOnly').onchange();
+check($('storeGrid').children.length>10&&$('storeGrid').children.length<25,'filter to clear positions');
+storageButton('billy40').click();draw(300);
+check(fit.officestore==='off'&&current.key==='stock:st-billy40'&&!warning(),'replace fitted cupboard');
+check(Math.abs(current.z+.14-9.155)<.001&&current.a===180,'back on study wall');
+$('undo').click();check(fit.officestore==='listed'&&pieces.length===starting.pieces.length,'undo cupboard');
+$('redo').click();check(fit.officestore==='off'&&stored(current),'redo cupboard');
+$('storeTarget').value='piece';$('storeTarget').onchange();
+storageButton('alex5').click();
+check(Math.abs(current.z+.29-9.155)<.001&&!warning(),'deeper unit keeps back edge');
+$('caseW').value=49;$('caseD').value=46;$('caseH').value=91;
+$('caseForm').onsubmit({preventDefault(){}});
+check(pieceName(current)==='Custom storage'&&Math.abs(current.z+.23-9.155)<.001&&Math.abs(pose(current).size[1]-.91/.7)<1e-6,'custom bookcase');
+$('lighting').selectedIndex=2;$('lighting').onchange();$('saveMix').click();
+$('storeRemove').click();$('lighting').selectedIndex=0;$('recall').click();
+check(current.w===.49&&$('lighting').selectedIndex===2,'restore sized storage and lighting');
+for(const layer of ['fit:officestore:listed','stock:st-alex5','stock:st-billy40'])doc.meshes.push({extras:{layer},name:layer});
+ex=exportJSON();
+check(ex.meshes.some(m=>m.name==='stock:st-alex5')&&!ex.meshes.some(m=>m.name==='fit:officestore:listed'||m.name==='stock:st-billy40'),'export replacement');
+$('detailsTab').click();chooseItem('fit:officestore');
+$('itemGrid').children.find(c=>c.dataset.key==='listed').click();
+check(!pieces.some(stored)&&fit.officestore==='listed','restore built-in without duplicates');
+restore(starting);enterRoom('hall');chooseItem('fit:hallstore');$('storageTab').click();
+$('storeClear').click();
+for(const k of storageKeys){
+ const {p,error}=storageTrial(k);
+ check(!error&&p.a===180&&roomName(p.x,p.z)==='Hall','storage fits empty hall recess '+k);
+}
+storageButton('pax200').click();check(!warning()&&fit.hallstore==='off','PAX in hall');
+restore(starting);enterRoom('office');$('storageTab').click();
+$('storeTarget').value='add';$('storeTarget').onchange();
+storageButton('billy40').click();check(roomName(current.x,current.z)==='Office'&&!warning(),'automatic wall placement');
+$('view-eye').click();check(mode==='walk'&&walkIndex===4&&canStand(...walkPos),'walk into the study');
+restore(starting);enterRoom('shower');$('storageTab').click();
+check(roomSel==='bath:unit'&&$('storeBrowser').hidden,'shower storage shortcut');
+for(const id of ['enhet40','enhet60','enhetopen','angwall','havwall']){
+ $('itemGrid').children.find(c=>c.dataset.key===id).click();draw(360);
+ check(bath.unit===id&&bathVisible('bath:unit:'+id),'shower room wall unit '+id);
+}
+restore(starting);enterRoom('bedroom');
+$('hd').click();
+check(hd&&mode==='walk'&&walkIndex===2&&$('sidebar').hidden,'HD starts in the selected room');
+resize(true);draw(400);
+check(ptActive()&&view.width*view.height<=ptPixelBudget()*1.01&&view.width*view.height>ptPixelBudget()*.97&&$('saveHD').disabled,'path-traced HD pixel budget');
+check(pt.nodes>0&&pt.n===1,'path tracer scene and first sample');
+nextSample=ptTarget()-1;draw(420);
+check(!$('saveHD').disabled,'PNG enabled on final sample');
+// Without float render targets the HD view keeps the raster renderer.
+pt.ok=false;resize(true);draw(430);
+check(!ptActive()&&view.width===2400&&view.height===1920&&$('saveHD').disabled,'raster HD fallback pixel budget');
+nextSample=samples.length-1;draw(440);
+check(!$('saveHD').disabled,'raster PNG enabled on final sample');
+pt.ok=true;
+const savedEye=[...walkPos];
+$('hd').click();
+check(!hd&&!fullSize&&$('saveHD').hidden&&savedEye.every((v,i)=>v===walkPos[i]),'HD preserves eye position');
+$('hd').click();reset('plan');
+check(!hd&&!fullSize&&$('saveHD').hidden,'plan leaves HD');
+restore(starting);reset('orbit');
 return {passed:count,current:current.key,total:pieces.length};
 }

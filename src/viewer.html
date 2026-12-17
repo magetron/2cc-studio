@@ -188,6 +188,49 @@ header{flex-wrap:wrap}nav{order:3;width:100%;padding:2px}nav button{flex:1}aside
 #pad[hidden]{display:none}
 #pad button{border-radius:10px;background:#fffffbf2;box-shadow:0 2px 10px #0002;font-size:17px;padding:0}
 #pad [data-k=w]{grid-column:2}#pad [data-k=arrowleft]{grid-row:2;grid-column:1}#pad [data-k=s]{grid-row:2;grid-column:2}#pad [data-k=arrowright]{grid-row:2;grid-column:3}
+
+#roomSections{margin:12px 0 16px}
+#storeGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#storeBrowser h3{font:normal 21px Georgia,serif;letter-spacing:-.5px;margin:6px 0 12px}
+#storeClear{font-size:12px;text-decoration:underline;padding:4px}
+#storeSummary{font-weight:600;font-size:12px;margin:16px 0 9px}
+#storeBrowser .grid3,#storeBrowser #storeHint{margin:8px 0}
+#storeBrowser label{color:var(--quiet);font-size:12px}
+#storeBrowser .row{margin:4px 0 6px}
+#storeBrowser #storeTarget{background:#ebf1ea;margin-top:4px}
+#storeBrowser select,#storeBrowser input:not([type=checkbox]){padding:8px;font-size:13px;min-width:0;border-radius:6px;background:white;border:1px solid var(--line)}
+#storeQuery{width:100%;margin:5px 0 8px;cursor:text}
+#storeActions{margin-top:6px}
+#storeActions button,#moreStorage{border:1px solid #b7c8bd;font-size:12px;flex:1;color:var(--pine);padding:7px}
+#moreStorage{margin-top:9px;width:100%;background:#ecf0e9}
+#storeGrid .bathCard{min-width:0}
+#storeGrid .bathCard.selected{border-color:var(--pine);background:#ecf0e9}
+#storeGrid .bathCard img{height:102px}
+#storeGrid .bathCard strong{overflow-wrap:anywhere}
+#storeGrid .price{margin-bottom:auto;padding-bottom:6px}
+#storeGrid button{margin:3px 8px;background:var(--pine);color:white;font-size:12px;padding:7px 3px}
+#storeGrid button:disabled{background:#efede7;color:#756457}
+#storeGrid a{text-align:center;font-size:11px;margin-top:4px}
+
+#lighting{width:96px;font-size:12px;border:none;padding:6px 2px}
+#stage:has(#lighting:not([hidden])) #guide{max-width:calc(100% - 294px)}
+@media(max-width:650px){#stage:has(#lighting:not([hidden])) #guide{display:none}}
+@media(max-width:380px){#lighting{width:86px}.controls{gap:1px}.controls button{padding:8px}}
+#caseEdit{padding:8px 10px;margin-top:8px;border-radius:7px;background:#e9eee6}
+#caseEdit summary::after{content:"  ·  Resize";color:var(--pine)}
+#caseForm button{padding:6px 9px;font-size:12px;background:white}
+#storeBrowser .grid3 input{padding:6px 4px}
+#storeGrid .bathCard button:hover:not(:disabled){background:#396f60}
+#stage.photograph :is(#stamp,#map,#guide){display:none}
+.controls #hd,.controls #saveHD{font-size:12px;font-weight:600;height:34px;border-radius:6px}
+.controls #hd{border:1px solid #c5d1c9;display:flex;align-items:center;gap:6px}
+.controls #hd[aria-pressed=true]{color:white;background:var(--pine)}
+#hd svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round}
+.controls #saveHD{min-width:90px;background:#e8eee9}
+#stage:has(#lighting:not([hidden])) #guide{max-width:calc(100% - 398px)}
+@media(max-width:900px){#stage:has(#lighting:not([hidden])) #guide{display:none}}
+@media(max-width:560px){.controls #fit,.controls #hd svg{display:none}.controls{gap:1px}.controls #hd,.controls #saveHD{padding:7px}.controls #saveHD{min-width:79px}}
+@media(max-width:365px){.controls{right:4px;bottom:5px}.controls #lighting{width:77px}.controls button{padding:5px}}
 </style></head>
 <body>
 <header><div class="brand"><svg viewBox="0 0 40 44"><path d="M2 11 22 2l16 7v23l-20 10-16-8zM2 11l16 7 20-9M18 18v24M9 14v-6l13 6 9-4V6M9 14v16l9 4 13-6V13M22 17v15"/></svg>
@@ -202,11 +245,29 @@ header{flex-wrap:wrap}nav{order:3;width:100%;padding:2px}nav button{flex:1}aside
 <main><div id="stage"><canvas id="view" tabindex="0" aria-label="Interactive 3D apartment"></canvas><canvas id="overlay"></canvas>
 <div id="roomViews" hidden></div>
 <div id="pad" hidden aria-label="Walk controls"><button data-k="w" aria-label="Walk forward">▲</button><button data-k="arrowleft" aria-label="Turn left">◀</button><button data-k="s" aria-label="Walk back">▼</button><button data-k="arrowright" aria-label="Turn right">▶</button></div><div id="stamp">Cutaway &nbsp; / &nbsp; First floor</div><div id="guide"></div>
-<div class="controls"><button id="minus" title="Zoom out" aria-label="Zoom out">−</button><button id="fit">Reset view</button><button id="plus" title="Zoom in" aria-label="Zoom in">+</button></div>
+<div class="controls"><button id="hd" aria-pressed="false" title="View the room at eye level with high-resolution lighting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4v14H3Z"/><circle cx="12" cy="13" r="4"/></svg>HD view</button><button id="saveHD" hidden disabled>Rendering…</button><select id="lighting" aria-label="Lighting" title="Illustrative lighting"><option>Sunlight</option><option>Soft sky</option><option>Lamplight</option></select><button id="minus" title="Zoom out" aria-label="Zoom out">−</button><button id="fit">Reset view</button><button id="plus" title="Zoom in" aria-label="Zoom in">+</button></div>
 <canvas id="map" width="220" height="258" hidden></canvas><div id="toast" role="status"></div><div id="msg">Preparing the apartment…</div></div>
 <aside id="sidebar"><div id="roomPane" class="pane" hidden>
 <div class="split"><div><small>Room studio</small><h2 id="roomTitle"></h2></div><button id="closeRoomPanel">View room</button></div>
 <div id="roomTabs" role="tablist" aria-label="Rooms"></div>
+<div class="tabs" id="roomSections"><button id="detailsTab" aria-pressed="true">Room items</button><button id="storageTab">IKEA storage</button></div>
+<div id="storeBrowser" hidden>
+<div class="split"><h3>Storage &amp; cabinets</h3><button id="storeClear">Clear filters</button></div>
+<label for="storeTarget">Placement</label><select id="storeTarget"></select>
+<div class="actions" id="storeActions" hidden><button id="storeTurn">↻ Rotate</button><button id="storeCopy">+ Copy</button><button id="storeRemove">Remove</button></div>
+<details id="caseEdit" hidden><summary id="storeMessage"></summary>
+<form id="caseForm"><p>Try an unlisted size by scaling this design. Custom dimensions have no IKEA price.</p>
+<div class="grid3"><label>Width (cm)<input id="caseW" required type="number" step="0.1" min="10" max="400"></label><label>Depth (cm)<input id="caseD" required type="number" step="0.1" min="10" max="200"></label><label>Height (cm)<input id="caseH" required type="number" step="0.1" min="10" max="236"></label></div><button>Apply custom size</button></form></details>
+<p id="storeHint"></p>
+<input type="search" id="storeQuery" aria-label="Search IKEA storage" placeholder="Search BILLY, oak, glass…">
+<div class="split"><select id="storeCategory" aria-label="Storage category"><option value="">All types</option></select>
+<select id="storeOrder" aria-label="Sort storage"><option value="">Sort by type</option><option value="price">Lowest price</option><option value="width">Narrowest</option><option value="depth">Shallowest</option></select></div>
+<div class="grid3"><label>Max W (cm)<input id="storeWidth" min="1" step="any" type="number" placeholder="Any"></label><label>Max D (cm)<input id="storeDepth" min="1" step="any" type="number" placeholder="Any"></label><label>Max H (cm)<input id="storeHeight" min="1" step="any" type="number" placeholder="Any"></label></div>
+<label class="row">Only show clear placements<input id="clearOnly" type="checkbox"></label>
+<p class="help">Checks floor space. Allow for doors, fixings, sockets and installation clearances.</p>
+<div id="storeSummary" role="status"></div><div id="storeGrid"></div>
+</div>
+<div id="roomDetails">
 <section id="splitBlock" hidden>
 <label class="row">Living room and kitchen as one space<input id="openPlan" type="checkbox"></label>
 <label id="splitRow"><span class="split">Kitchen ends, along the sink wall<output id="splitValue"></output></span>
@@ -232,8 +293,10 @@ header{flex-wrap:wrap}nav{order:3;width:100%;padding:2px}nav button{flex:1}aside
 <p class="note" id="itemNote" hidden></p>
 <label id="mountRow" hidden><span class="split">Mirror base above floor<output id="mountValue"></output></span>
 <input type="range" id="mount" step="1" min="106" max="156"></label>
+<button id="moreStorage" hidden>Browse all IKEA storage ↗</button>
 <div id="itemGrid"></div>
 <section id="addBlock"><div class="split"><h2>Add an IKEA piece</h2><select id="addCategory" aria-label="Category to add"></select></div><div id="addGrid"></div></section>
+</div>
 <div class="split bathActions"><button id="restoreRoom">Restore saved</button><button id="exportRoom">Export flat (.glb)</button></div>
 <p>Save and restore apply to the whole flat. IKEA names, sizes and prices are from IKEA UK on 17/12/2026; shapes and colours are approximate. Check the room, door swings and services before ordering.</p>
 </div><div class="bar" id="normalTabs"><button id="browse" aria-pressed="true">Furniture</button><button id="settings" aria-pressed="false">Layout &amp; colours</button><button id="done">Done</button></div>
