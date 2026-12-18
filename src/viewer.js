@@ -134,7 +134,7 @@ function drawMeshes(u,cut,depthOnly,reflection=false){
      if(ptGBuffer)gl.uniform2fv(u.surfaceParams,ptParams(m));
    }
    gl.uniform1f(u.elevate,elevate);gl.uniform1f(u.cut,top);gl.uniform1f(u.shrink,shrink);
-   gl.bindVertexArray(item.vao);gl.drawElements(gl.TRIANGLES,item.count,gl.UNSIGNED_INT,item.start);
+   gl.bindVertexArray(item.vao);gl.drawElements(gl.TRIANGLES,item.count,gl.UNSIGNED_INT,item.drawAt);
  }
  const glass=[];
  for(const item of parts){
@@ -207,7 +207,46 @@ function ensureStanding(){
 
 // Photo-scanned finishes from Poly Haven (CC0): oak, ash, linen and a woven upholstery.
 // Units 29-31 stay bound to them for every surface pass.
-const SCANS=__SCANS__,scanUnits={floorOak:29,pbr:30,pbrRough:31};
+const scanUnits={floorOak:29,pbr:30,pbrRough:31};
+// The model and textures arrive in a second script at the end of the page.
+let SCANS={},sceneBytes='',gardenJpeg='',surfacesJpeg='';
+function sceneData(d){
+ sceneBytes=d.scene;gardenJpeg=d.garden;surfacesJpeg=d.surfaces;SCANS=d.scans;
+ sceneArrived();
+}
+// Reverse the packing in build.py (pack_scene): rejoin the byte planes, add up the
+// differences, and lay out all vertex data first and all indices after it, so the two
+// halves go to the graphics card as separate buffers.
+function unpackScene(bytes){
+ const n=new DataView(bytes.buffer,bytes.byteOffset,4).getUint32(0,true);
+ const data=JSON.parse(new TextDecoder().decode(bytes.subarray(4,4+n)));
+ const planes=bytes.subarray(4+n),count=planes.length/4;
+ const p0=planes.subarray(0,count),p1=planes.subarray(count,2*count),p2=planes.subarray(2*count,3*count),p3=planes.subarray(3*count);
+ const kind=[];
+ for(const m of data.meshes)for(const p of m.primitives){
+   kind[data.accessors[p.attributes.POSITION].bufferView]=8192;
+   kind[data.accessors[p.attributes.NORMAL].bufferView]=2048;
+   kind[data.accessors[p.indices].bufferView]=0;
+ }
+ const views=data.bufferViews,total=data.buffers[0].byteLength;
+ const chunk=new Uint8Array(total),f32=new Float32Array(chunk.buffer),u32=new Uint32Array(chunk.buffer);
+ let vertexBytes=0;for(let i=0;i<views.length;i++)if(kind[i])vertexBytes+=views[i].byteLength;
+ let r=0,vertexAt=0,indexAt=vertexBytes;
+ for(let i=0;i<views.length;i++){
+   const v=views[i],len=v.byteLength/4,grid=kind[i];
+   v.byteOffset=grid?vertexAt:indexAt;
+   const at=v.byteOffset/4;
+   if(grid){
+     const third=len/3,step=1/grid;
+     for(let c=0;c<3;c++){let sum=0;for(let j=0;j<third;j++,r++){sum+=p0[r]|p1[r]<<8|p2[r]<<16|p3[r]<<24;f32[at+j*3+c]=sum*step}}
+     vertexAt+=v.byteLength;
+   }else{
+     let sum=0;for(let j=0;j<len;j++,r++){sum+=p0[r]|p1[r]<<8|p2[r]<<16|p3[r]<<24;u32[at+j]=sum}
+     indexAt+=v.byteLength;
+   }
+ }
+ return {data,chunk,vertexBytes};
+}
 async function loadScans(){
  const img=async name=>{const i=new Image();i.src='data:image/jpeg;base64,'+SCANS[name];await i.decode();return i};
  const names=['oak','ash','linen','hessian'];
@@ -263,9 +302,9 @@ function finishFor(m,rule){
 }
 async function loadScene(){
  const landscape=new Image();
- landscape.src='data:image/jpeg;base64,__GARDEN__';
+ landscape.src='data:image/jpeg;base64,'+gardenJpeg;
  const finishes=new Image();
- finishes.src='data:image/jpeg;base64,__SURFACES__';
+ finishes.src='data:image/jpeg;base64,'+surfacesJpeg;
  await Promise.all([landscape.decode(),finishes.decode(),loadScans()]);
  for(const [img,tex,unit] of [[landscape,garden,6],[finishes,surfaces,8]]){
    gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,tex);
@@ -275,13 +314,13 @@ async function loadScene(){
    gl.generateMipmap(gl.TEXTURE_2D);
  }
  gl.activeTexture(gl.TEXTURE0);
- const stream=new Blob([Uint8Array.from(atob(encoded),x=>x.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'));
- const raw=await new Response(stream).arrayBuffer();
- const n=new DataView(raw).getUint32(12,true);
- const data=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,20,n)));
- const chunk=new Uint8Array(raw,n+28);doc=data;bin=chunk;
- const buf=target=>{const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,chunk,gl.STATIC_DRAW);return b};
- const attr=buf(gl.ARRAY_BUFFER),index=buf(gl.ELEMENT_ARRAY_BUFFER);
+ const zipped=Uint8Array.from(atob(sceneBytes),x=>x.charCodeAt(0));sceneBytes='';
+ const stream=new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'));
+ const {data,chunk,vertexBytes}=unpackScene(new Uint8Array(await new Response(stream).arrayBuffer()));
+ doc=data;bin=chunk;
+ // Vertices and indices go up once each.
+ const buf=(target,part)=>{const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,part,gl.STATIC_DRAW);return b};
+ const attr=buf(gl.ARRAY_BUFFER,chunk.subarray(0,vertexBytes)),index=buf(gl.ELEMENT_ARRAY_BUFFER,chunk.subarray(vertexBytes));
  const offset=id=>data.bufferViews[data.accessors[id].bufferView].byteOffset;
  materials=data.materials;
  for(const item of data.meshes)for(const p of item.primitives){
@@ -292,12 +331,12 @@ async function loadScene(){
     gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,0,offset(id))
    });
    const layer=item.extras.layer;
-   parts.push({category:layer,hanging:wallHanging(item.name),material:p.material,vao,count:data.accessors[p.indices].count,start:offset(p.indices),
+   parts.push({category:layer,hanging:wallHanging(item.name),material:p.material,vao,count:data.accessors[p.indices].count,start:offset(p.indices),drawAt:offset(p.indices)-vertexBytes,
      pos:offset(p.attributes.POSITION),vertices:data.accessors[p.attributes.POSITION].count,
      side:sideOf(item.name||'',layer),minY:data.accessors[p.attributes.POSITION].min?.[1]??0});
  }
  for(const p of parts)(byLayer[p.category]??=[]).push(p);
- gl.bindVertexArray(null);sceneReady=true;resize();$('msg').hidden=true;
+ gl.bindVertexArray(null);sceneReady=true;resize();$('msg').hidden=true;view.style.visibility='';
 }
 // A second camera reflected about the plane of the selected mirror.
 const mirrorFbo=gl.createFramebuffer(),mirrorDepth=gl.createRenderbuffer();
@@ -615,8 +654,7 @@ function reset(next=mode,i=walkIndex,ruler=false){
  $('guide').textContent=walk?'W A S D to move  ·  Drag to look  ·  Esc to exit':ruler?'Click two points  ·  Click again to restart  ·  Esc to exit':plan?'Drag furniture to move · Drag floor to pan':'Drag furniture to move · Drag floor to orbit · Scroll to zoom';
  $('ruler').textContent=ruler?'Finish measuring':'Measure on plan';pressed('ruler',ruler);
  centre=[plan?4.04:3.5,.48,plan?4.58:4.82];yaw=plan?0:walk?r[4]:.41;pitch=plan?PI/2:walk?r[5]:.98;walkPos=[r[2],r[3]];
- if(innerWidth<=800)panel(false);
- else if($('sidebar').hidden)panel(false);
+ if(phoneLayout()||$('sidebar').hidden)panel(false);
  setRoomMode();
  $('pad').hidden=!walk||!touchScreen();
  ensureStanding();changed();

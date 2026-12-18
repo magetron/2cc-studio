@@ -1,5 +1,7 @@
 """Run with Python 3.10+ to regenerate both standalone outputs."""
-import json, base64, gzip
+import json, base64, gzip, struct
+from array import array
+from itertools import accumulate
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 import geometry
@@ -81,13 +83,83 @@ for slot in fittings.slots.values():
         elif spec['key']!='off':
             spec['thumb']=render(spec['layer'],spec.get('turn',0))
 raw = geometry.glb()
+# The page carries the model in a compact form that gzip can shrink about fivefold.
+# Positions sit on a 1/8192 m grid (0.12 mm) and normals on a 1/2048 grid. Each
+# coordinate is stored as the difference from the previous vertex, each index as the
+# difference from the previous index, and the int32 values are split into four byte
+# planes. unpackScene in viewer.js reverses this.
+POSITION_GRID,NORMAL_GRID=8192,2048
+def view_kinds(doc):
+    kinds={}
+    for mesh in doc['meshes']:
+        for p in mesh['primitives']:
+            kinds[doc['accessors'][p['attributes']['POSITION']]['bufferView']]='position'
+            kinds[doc['accessors'][p['attributes']['NORMAL']]['bufferView']]='normal'
+            kinds[doc['accessors'][p['indices']]['bufferView']]='index'
+    assert len(kinds)==len(doc['bufferViews'])
+    return kinds
+def pack_scene(raw):
+    n=struct.unpack_from('<I',raw,12)[0]
+    doc=json.loads(raw[20:20+n]);data=raw[28+n:]
+    kinds=view_kinds(doc);values=array('i');end=0
+    accessors={x['bufferView']:x for x in doc['accessors']}
+    def deltas(seq):
+        seq=list(seq);return [now-before for before,now in zip([0]+seq[:-1],seq)]
+    for i,view in enumerate(doc['bufferViews']):
+        assert view['byteOffset']==end and (kinds[i]=='index' or view['byteLength']%12==0)
+        end=view['byteOffset']+view['byteLength']
+        chunk=data[view['byteOffset']:end]
+        if kinds[i]=='index':
+            values.extend(deltas(array('I',chunk)))
+            continue
+        grid=POSITION_GRID if kinds[i]=='position' else NORMAL_GRID
+        snapped=[round(x*grid) for x in array('f',chunk)]
+        for c in range(3):values.extend(deltas(snapped[c::3]))
+        # Bounds of the stored (snapped) values.
+        accessor=accessors[i]
+        accessor['min']=[min(snapped[c::3])/grid for c in range(3)]
+        accessor['max']=[max(snapped[c::3])/grid for c in range(3)]
+    assert end==len(data)==doc['buffers'][0]['byteLength']
+    body=values.tobytes()
+    meta=json.dumps(doc,separators=(',',':')).encode()
+    packed=struct.pack('<I',len(meta))+meta+b''.join(body[k::4] for k in range(4))
+    # Check the round trip against the original model.
+    check=unpack_scene(packed)
+    for i,view in enumerate(doc['bufferViews']):
+        o,l=view['byteOffset'],view['byteLength']
+        if kinds[i]=='index':
+            assert check[o:o+l]==data[o:o+l]
+        else:
+            grid=POSITION_GRID if kinds[i]=='position' else NORMAL_GRID
+            a,b=array('f',data[o:o+l]),array('f',check[o:o+l])
+            assert max((abs(x-y) for x,y in zip(a,b)),default=0)<=.5/grid+1e-6
+    return packed
+def unpack_scene(packed):
+    n=struct.unpack_from('<I',packed)[0]
+    doc=json.loads(packed[4:4+n]);planes=packed[4+n:];count=len(planes)//4
+    body=bytearray(len(planes))
+    for k in range(4):body[k::4]=planes[k*count:(k+1)*count]
+    values=array('i',bytes(body));out=bytearray(doc['buffers'][0]['byteLength'])
+    kinds=view_kinds(doc);r=0
+    for i,view in enumerate(doc['bufferViews']):
+        o,l=view['byteOffset'],view['byteLength'];k=l//4
+        if kinds[i]=='index':
+            out[o:o+l]=array('I',accumulate(values[r:r+k])).tobytes()
+        else:
+            grid=POSITION_GRID if kinds[i]=='position' else NORMAL_GRID
+            f=array('f',bytes(l))
+            for c in range(3):
+                f[c::3]=array('f',(v/grid for v in accumulate(values[r+c*k//3:r+(c+1)*k//3])))
+            out[o:o+l]=f.tobytes()
+        r+=k
+    return bytes(out)
 scripts = ('planner','viewer','pathtrace','bathroom','rooms','storage','layouts','ideas','cabinets','studio')
 html=read('viewer.html').replace('/*SHADERS*/',read('shaders.js')).replace('/*APP*/','\n'.join(read(name+'.js') for name in scripts))
 html=html.replace('__BATH__',json.dumps(bathroom.options,separators=(',',':')))
 html=html.replace('__BATHLISTED__',json.dumps(bathroom.listed,separators=(',',':')))
 html=html.replace('__FIT__',json.dumps(fittings.slots,separators=(',',':')))
 html=html.replace('__OPENING__',json.dumps(opening,separators=(',',':')))
-html=html.replace('__SCENE__',base64.b64encode(gzip.compress(raw,6,mtime=0)).decode())
+html=html.replace('__SCENE__',base64.b64encode(gzip.compress(pack_scene(raw),9,mtime=0)).decode())
 html=html.replace('__GARDEN__',base64.b64encode((src/'garden.jpg').read_bytes()).decode('ascii'))
 html=html.replace('__SURFACES__',base64.b64encode((src/'surfaces.jpg').read_bytes()).decode('ascii'))
 # Photo-scanned finishes from Poly Haven (CC0), reduced for the page.

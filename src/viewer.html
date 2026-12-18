@@ -331,6 +331,12 @@ main:has(#ideasPane:not([hidden])) #guide{display:none}
  nav button{min-width:0;white-space:nowrap;font-size:12px;padding-inline:2px}
 }
 @media(max-width:390px){nav button{font-size:11px}#ideasPane .proposal{gap:7px}}
+/* A phone on its side: the panel slides over the view, as it does upright. */
+@media(pointer:coarse) and (max-height:500px) and (min-width:801px){
+ aside{position:absolute;inset:0 0 0 auto;width:min(60%,380px);background:var(--paper);box-shadow:-4px 0 20px #0002}
+ #done{display:block;flex:.6;font-weight:600;color:#985532}
+ header{padding-block:6px}#guide{display:none}
+}
 </style></head>
 <body>
 <header><div class="brand"><svg viewBox="0 0 40 44"><path d="M2 11 22 2l16 7v23l-20 10-16-8zM2 11l16 7 20-9M18 18v24M9 14v-6l13 6 9-4V6M9 14v16l9 4 13-6V13M22 17v15"/></svg>
@@ -342,7 +348,7 @@ main:has(#ideasPane:not([hidden])) #guide{display:none}
 <div class="tools"><button id="undo" title="Undo (Ctrl + Z)" aria-label="Undo" disabled><svg viewBox="0 0 24 24"><path d="M8 5 3 10l5 5M3 10h11a6 6 0 0 1 0 12"/></svg></button>
 <button id="redo" disabled title="Redo (Ctrl + Shift + Z)" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m16 5 5 5-5 5m5-5H10a6 6 0 0 0 0 12"/></svg></button>
 <button id="saveMix" class="primary">Save</button><button id="panel" aria-expanded="true">Hide panel</button></div></header>
-<main id="app"><div id="stage"><canvas id="view" tabindex="0" aria-label="Interactive 3D apartment"></canvas><canvas id="overlay"></canvas>
+<main id="app"><div id="stage"><canvas id="view" style="visibility:hidden" tabindex="0" aria-label="Interactive 3D apartment"></canvas><canvas id="overlay"></canvas>
 <div id="roomViews" hidden></div>
 <div id="photoTools" hidden>
 <select id="photoAngle" aria-label="Advert camera angle" title="Change viewpoint and keep your layout">
@@ -359,8 +365,8 @@ main:has(#ideasPane:not([hidden])) #guide{display:none}
 </section>
 <div id="pad" hidden aria-label="Walk controls"><button data-k="w" aria-label="Walk forward">▲</button><button data-k="arrowleft" aria-label="Turn left">◀</button><button data-k="s" aria-label="Walk back">▼</button><button data-k="arrowright" aria-label="Turn right">▶</button></div><div id="stamp">Cutaway &nbsp; / &nbsp; First floor</div><select id="walkRoom" hidden aria-label="Go to room" title="Go to room"></select><div id="guide"></div>
 <div class="controls"><button id="hd" aria-pressed="false" title="View the room at eye level with high-resolution lighting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4v14H3Z"/><circle cx="12" cy="13" r="4"/></svg>HD view</button><button id="saveHD" hidden disabled>Rendering…</button><select id="lighting" aria-label="Lighting" title="Illustrative lighting"><option>Sunlight</option><option>Soft sky</option><option>Lamplight</option></select><button id="minus" hidden title="Zoom out" aria-label="Zoom out">−</button><button id="fit">Reset view</button><button id="plus" hidden title="Zoom in" aria-label="Zoom in">+</button></div>
-<canvas id="map" width="220" height="258" hidden></canvas><div id="toast" role="status"></div><div id="msg">Preparing the apartment…</div></div>
-<aside id="sidebar">
+<canvas id="map" width="220" height="258" hidden></canvas><div id="toast" role="status"></div><div id="msg">Loading the flat…</div></div>
+<aside id="sidebar" hidden>
 <div class="bar" id="normalTabs" aria-label="Panel"><button id="ideas" aria-pressed="false" title="Ready-made layouts for each room, with costs">Ideas</button><button id="browse" aria-pressed="true" title="Swap or add IKEA pieces">Furniture</button><button id="settings" aria-pressed="false" title="Furniture sets, colours and what to show">Style</button><button id="done">Done</button></div>
 <div id="ideasPane" class="pane" aria-label="Layout ideas" hidden>
 <div class="row" id="ideaHead"><div class="tabs" id="ideaMode"><button id="ideaLayouts">Room layouts</button><button id="ideaStorage">Storage ideas</button></div><button id="ideaJump" title="View cost breakdown" hidden></button></div>
@@ -481,10 +487,17 @@ main:has(#ideasPane:not([hidden])) #guide{display:none}
 </main>
 <script>
 'use strict';
-const encoded='__SCENE__',objects=__OBJECTS__,outline=__OUTLINE__;
+const objects=__OBJECTS__,outline=__OUTLINE__;
 const $=id=>document.getElementById(id);
-function fail(err){$('msg').hidden=false;$('msg').textContent=String(err.message||err)}
+// On a phone the panel covers the view, so it gives way to an error message.
+function fail(err){
+ $('msg').hidden=false;$('msg').textContent=String(err.message||err);
+ if(innerWidth<=800||matchMedia('(pointer:coarse)').matches)$('sidebar').hidden=true;
+}
 window.addEventListener('error',ev=>fail(ev.error||ev.message));
 /*SHADERS*/
 /*APP*/
-</script></body></html>
+</script>
+<!-- The model and textures come last, so the controls work while they download. -->
+<script>sceneData({scene:'__SCENE__',garden:'__GARDEN__',surfaces:'__SURFACES__',scans:__SCANS__})</script>
+</body></html>

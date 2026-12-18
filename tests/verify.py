@@ -5,6 +5,8 @@ import gzip
 import json
 import re
 import struct
+from array import array
+from itertools import accumulate
 from collections import Counter
 
 root = Path(__file__).resolve().parents[1]
@@ -35,9 +37,44 @@ def parse(raw):
     return doc
 
 
+def unpack(packed):
+    """Rebuild a GLB from the packed model (see pack_scene in src/build.py)."""
+    n = struct.unpack_from('<I',packed)[0]
+    doc = json.loads(packed[4:4+n]); planes = packed[4+n:]; count = len(planes)//4
+    body = bytearray(len(planes))
+    for k in range(4):
+        body[k::4] = planes[k*count:(k+1)*count]
+    values = array('i',bytes(body)); out = bytearray(doc['buffers'][0]['byteLength'])
+    grids = {}
+    for mesh in doc['meshes']:
+        for p in mesh['primitives']:
+            grids[doc['accessors'][p['attributes']['POSITION']]['bufferView']] = 8192
+            grids[doc['accessors'][p['attributes']['NORMAL']]['bufferView']] = 2048
+            grids[doc['accessors'][p['indices']]['bufferView']] = 0
+    r = 0
+    for i,view in enumerate(doc['bufferViews']):
+        o,l = view['byteOffset'],view['byteLength']; k = l//4
+        if grids[i]:
+            f = array('f',bytes(l))
+            for c in range(3):
+                f[c::3] = array('f',(v/grids[i] for v in accumulate(values[r+c*k//3:r+(c+1)*k//3])))
+            out[o:o+l] = f.tobytes()
+        else:
+            out[o:o+l] = array('I',accumulate(values[r:r+k])).tobytes()
+        r += k
+    assert r == len(values)
+    meta = json.dumps(doc,separators=(',',':')).encode(); meta += b' '*(-len(meta)%4)
+    return (struct.pack('<4sIII4s',b'glTF',2,28+len(meta)+len(out),len(meta),b'JSON')+meta+
+            struct.pack('<I4s',len(out),b'BIN\0')+bytes(out))
+
+
+def data_field(name):
+    return html.split("<script>sceneData({",1)[1].split(name+":'",1)[1].split("'",1)[0]
+
+
 catalogue = embedded('const library=')
 opening = embedded('function nordic(){return ')
-scene = parse(gzip.decompress(base64.b64decode(html.split("const encoded='")[1].split("'")[0])))
+scene = parse(unpack(gzip.decompress(base64.b64decode(data_field('scene')))))
 export = parse((root/'studio.glb').read_bytes())
 layers = Counter(m['extras']['layer'] for m in scene['meshes'])
 assert set(catalogue)<=set(layers)
@@ -49,9 +86,9 @@ assert all('Woven mesh' in finishes('stock:'+k) for k in ('markus','flintan'))
 assert layers['seat:6'] and finishes('seat:6') != finishes('seat:0')
 assert not re.search(r'__[A-Z]+__',html)
 assert not re.search(r'<(?:script|img)\s[^>]*src="https?:',html)
-garden = html.split("landscape.src='data:image/jpeg;base64,",1)[1].split("'",1)[0]
+garden = data_field('garden')
 assert base64.b64decode(garden,validate=True)==(root/'src/garden.jpg').read_bytes()
-atlas = html.split("finishes.src='data:image/jpeg;base64,",1)[1].split("'",1)[0]
+atlas = data_field('surfaces')
 assert base64.b64decode(atlas,validate=True)==(root/'src/surfaces.jpg').read_bytes()
 for model in (scene,export):
     pane = next(m for m in model['materials'] if m['name']=='Oven window')
@@ -75,11 +112,13 @@ for key,meta in catalogue.items():
     assert base64.b64decode(meta['thumb'].split(',')[1]).startswith(b'\x89PNG')
     xyz = [scene['accessors'][p['attributes']['POSITION']] for m in scene['meshes']
            if m['extras']['layer']==key for p in m['primitives']]
+    # The page stores positions on a 1/8192 m grid, so allow one grid step (0.12 mm).
+    grid = 1/8192 + 1e-7
     for axis,field in enumerate('whd'):
         lo=min(a['min'][axis] for a in xyz)
         hi=max(a['max'][axis] for a in xyz)
-        assert abs(hi-lo-meta[field])<1e-5,(key,field)
-        assert abs(lo if field=='h' else (hi+lo)/2)<1e-5,(key,field)
+        assert abs(hi-lo-meta[field])<=grid,(key,field)
+        assert abs(lo if field=='h' else (hi+lo)/2)<=grid,(key,field)
     assert 'price' not in meta or meta['price'].startswith('£'), key
 fit = embedded('const fitSlots=')
 for key,slot in fit.items():

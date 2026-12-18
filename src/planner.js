@@ -96,6 +96,8 @@ function rugLift(it){
 // down the sink wall from the window wall; split.open treats the whole space as one room.
 let split={open:false,z:2.88};
 const touchScreen=()=>matchMedia('(pointer:coarse)').matches||innerWidth<=800;
+// Phones, upright or on their side: the panel starts hidden and slides over the view.
+const phoneLayout=()=>innerWidth<=800||matchMedia('(pointer:coarse)').matches&&Math.min(innerWidth,innerHeight)<=600;
 // Touch wording for the hint line at the foot of the view.
 function touchGuide(){
  if(!touchScreen())return;

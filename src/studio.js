@@ -124,7 +124,7 @@ function select(it,fromView=false){
  if(mode==='room'){if(storeOpen)storeTarget=stored(it)?'piece':'add';roomSel=it?'piece':null;showFocus=!!it;roomRefresh()}
  else if(fromView&&it){
    tab(true);
-   if(innerWidth>800&&$('sidebar').hidden)toast(pieceName(it)+' selected · Show panel to swap it');
+   if(!phoneLayout()&&$('sidebar').hidden)toast(pieceName(it)+' selected · Show panel to swap it');
  }
  inspector();pressed('furnished',activeFurniture);pressed('empty',!activeFurniture);update();
 }
@@ -135,13 +135,13 @@ function focusSelection(){
  const {w,d,h}=dimensions(current);
  centre=[current.x,mode==='plan'?.48:h*.47,current.z];
  zoom=clamp(10.6/(max(w,d)+2.16),1,4);
- if(innerWidth<=800)panel(false);
+ if(phoneLayout())panel(false);
  update();
 }
 $('focusPiece').onclick=focusSelection;
 function editView(){
  if(measuring||mode==='walk')reset(mode==='walk'?'orbit':'plan');
- if(innerWidth<=800&&mode!=='room')panel(false);
+ if(phoneLayout()&&mode!=='room')panel(false);
 }
 function place(p,replace=false,exact=false){
  if(replace&&!current)return;
@@ -499,9 +499,9 @@ $('download').onclick=()=>{
 };
 setupRooms();renderCards();sync();
 const recoveredLayout=ptRecover();
-new ResizeObserver(resize).observe($('stage'));reset('orbit');
+new ResizeObserver(resize).observe($('stage'));reset('orbit');panel(!phoneLayout());
 const startPhoto=window.location?.hash.match(/^#advert(?:-([1-7]))?$/);
 if(startPhoto&&!recoveredLayout)viewListing(Number(startPhoto[1]||1)-1);
 if(!recoveredLayout)ideasFromLink(window.location?.hash,true);
 window.addEventListener('hashchange',()=>ideasFromLink(window.location.hash));
-loadScene().catch(fail);
+function sceneArrived(){loadScene().catch(fail);}

@@ -285,7 +285,7 @@ function ideaCamera(q){
  reset('walk',i);
  walkPos=[x,z];eyeHeight=y;yaw=a;pitch=p;zoom=f*Math.tan(PI*.19)/313;
  ensureStanding();if(!hd)setHD(true);
- if(innerWidth>800)showIdeas();
+ if(!phoneLayout())showIdeas();
  update();view.focus();
 }
 function openIdeas(){showIdeaRoom(currentProposal())}
