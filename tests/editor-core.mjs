@@ -67,7 +67,9 @@ const card=k=>$('products').children.find(c=>c.dataset.key==='stock:'+k);
 const clickSwap=k=>card(k).querySelector('.replace').click();
 const clickAdd=k=>card(k).querySelectorAll('button')[0].click();
 sceneReady=true;materials=[{pbrMetallicRoughness:{},extras:{surface:1,srgb:[1,1,1]},name:'Plaster'}];
-for(const key of Object.keys(library))byLayer[key]=[{category:key,material:0}];
+for(const key of Object.keys(library))byLayer[key]=[{category:key,material:0,bin:new Uint8Array(4)}];
+// Every model file counts as fetched: the test double has no network.
+missingLayers.clear();MODELS.materials=materials;
 resize();draw(1);
 for(const key of stockKeys.filter(k=>library[k].category==='Dining')){
  clickSwap(key.slice(6));draw(2);
@@ -116,7 +118,8 @@ $('ruler').click();check(mode==='plan'&&measuring,'measure mode');draw(105);
 view.onpointerdown(ev);view.onpointerdown({...ev,clientX:450});draw(109);
 check(points.length===2,'measurement points');reset('orbit');
 const meshKeys=['fit:shelves:listed','fit:shelves:kallax','fit:light-living:listed','walls','ceiling','sills','storage','stock:chair','stock:ash','dress:ash','stock:pine'];
-doc={materials,meshes:meshKeys.map(layer=>({extras:{layer},name:layer}))};bin=new Uint8Array(4);
+const testModel={data:{meshes:meshKeys.map(layer=>({extras:{layer},name:layer,primitives:[]})),accessors:[],bufferViews:[]},chunk:new Uint8Array(4)};
+models.push(testModel);
 const exportJSON=()=>{
  const out=exportScene(),v=new DataView(out.buffer);
  check(v.getUint32(8,true)===out.length,'glb length');
@@ -236,7 +239,7 @@ check(pieceName(current)==='Custom storage'&&Math.abs(current.z+.23-9.155)<.001&
 $('lighting').selectedIndex=2;$('lighting').onchange();$('saveMix').click();
 $('storeRemove').click();$('lighting').selectedIndex=0;$('recall').click();
 check(current.w===.49&&$('lighting').selectedIndex===2,'restore sized storage and lighting');
-for(const layer of ['fit:officestore:listed','stock:st-alex5','stock:st-billy40'])doc.meshes.push({extras:{layer},name:layer});
+for(const layer of ['fit:officestore:listed','stock:st-alex5','stock:st-billy40'])testModel.data.meshes.push({extras:{layer},name:layer,primitives:[]});
 ex=exportJSON();
 check(ex.meshes.some(m=>m.name==='stock:st-alex5')&&!ex.meshes.some(m=>m.name==='fit:officestore:listed'||m.name==='stock:st-billy40'),'export replacement');
 $('detailsTab').click();chooseItem('fit:officestore');
@@ -465,7 +468,7 @@ $('ideaLayouts').click();
 check(!caseTab&&!$('layoutTabs').hidden&&$('casePager').hidden,'return to layout list');
 $('ideasRestore').click();
 check(JSON.stringify(snapshot())===beforeIdeas,'restore mixed storage combination');
-for(const name of ['Living | television','Living | art'])doc.meshes.push({name,extras:{layer:'highDecor'}});
+for(const name of ['Living | television','Living | art'])testModel.data.meshes.push({name,extras:{layer:'highDecor'},primitives:[]});
 ideasFromLink('#ideas-tandem-cinema-retreat');
 check(appliedPlans().length===3&&$('ideaTotal').textContent==='£433–£498','combined room price');
 const combined=snapshot();

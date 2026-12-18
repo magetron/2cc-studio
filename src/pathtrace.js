@@ -741,10 +741,10 @@ function ptArrays(list){
    if(k===13)lamps.push(e);
    if(!PT_SKIP.has(k))n+=e.item.count/3;
  }
- const tri=new Float32Array(n*9),mat=new Float32Array(n),buf=bin.buffer,base=bin.byteOffset;
+ const tri=new Float32Array(n*9),mat=new Float32Array(n);
  let t=0;
  const place=(e,cb)=>{
-   const it=e.item,idx=new Uint32Array(buf,base+it.start,it.count),pos=new Float32Array(buf,base+it.pos,it.vertices*3);
+   const it=e.item,buf=it.bin.buffer,base=it.bin.byteOffset,idx=new Uint32Array(buf,base+it.start,it.count),pos=new Float32Array(buf,base+it.pos,it.vertices*3);
    const [tx,tz]=e.move,[c,s]=e.turn,[sx,sy,sz]=e.size;
    for(let i=0;i<it.count;i++){
      const v=idx[i]*3,x=pos[v]*sx,z=pos[v+2]*sz;
@@ -1032,8 +1032,7 @@ let bakedGrid=null;
 const halfFloat=h=>{const e=h>>10&31,m=h&1023,s=h>>15?-1:1;return e?e===31?(m?NaN:s*Infinity):s*2**(e-15)*(1+m/1024):s*m*5.960464477539063e-8};
 async function loadBakedGrid(b64){
  if(!b64)return;
- const zipped=Uint8Array.from(atob(b64),x=>x.charCodeAt(0));
- const bytes=new Uint8Array(await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+ const bytes=await gunzip64(b64);
  const n=new DataView(bytes.buffer,bytes.byteOffset,4).getUint32(0,true),meta=JSON.parse(new TextDecoder().decode(bytes.subarray(4,4+n)));
  if(meta.n.join()!==PTG.n.join())throw Error('grid size differs');
  const planes=bytes.subarray(4+n),count=planes.length/2,u=new Uint16Array(count);

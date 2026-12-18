@@ -147,7 +147,8 @@ const zhText=new Map(Object.entries({
 }));
 // Text with numbers in it.
 const zhPatterns=[
- [/^(.+) selected$/,'已选中 $1'],[/^Rendering (\d+)%$/,'渲染中 $1%'],[/^Save (\d+) × (\d+) pixels$/,'保存 $1 × $2 像素'],
+ [/^(.+) selected$/,'已选中 $1'],[/^Loading the flat… (\d+)%$/,'正在加载公寓… $1%'],
+ [/^Could not download the (.+) data\. Check the connection and reload the page\.$/,'无法下载 $1 数据。请检查网络后重新加载页面。'],[/^Rendering (\d+)%$/,'渲染中 $1%'],[/^Save (\d+) × (\d+) pixels$/,'保存 $1 × $2 像素'],
  [/^(\d+) cm clear$/,'空余 $1 厘米'],[/^(\d+) options$/,'$1 个选项'],[/^(\d+) shown$/,'显示 $1 件'],
  [/^New pieces: (.+)$/,'新家具：$1'],[/^about (£[\d,.]+)$/,'约 $1'],[/^(\d+) places$/,'$1 个座位']
 ];

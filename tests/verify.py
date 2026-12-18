@@ -2,6 +2,7 @@
 from pathlib import Path
 import base64
 import gzip
+import hashlib
 import json
 import re
 import struct
@@ -37,44 +38,85 @@ def parse(raw):
     return doc
 
 
-def unpack(packed):
-    """Rebuild a GLB from the packed model (see pack_scene in src/build.py)."""
+def data_payload(name):
+    """The payload of one data file: data/<name>.js calls dataArrived(name, payload)."""
+    text = (root/'data'/(name+'.js')).read_text(encoding='ascii')
+    head = 'dataArrived(%s,' % json.dumps(name)
+    assert text.startswith(head) and text.endswith(')\n'), name
+    return json.loads(text[len(head):-2])
+
+
+def unpack_model(packed):
+    """Decode one model file (see pack_models in src/build.py): its doc and view bytes."""
     n = struct.unpack_from('<I',packed)[0]
     doc = json.loads(packed[4:4+n]); planes = packed[4+n:]; count = len(planes)//4
     body = bytearray(len(planes))
     for k in range(4):
         body[k::4] = planes[k*count:(k+1)*count]
-    values = array('i',bytes(body)); out = bytearray(doc['buffers'][0]['byteLength'])
-    grids = {}
-    for mesh in doc['meshes']:
-        for p in mesh['primitives']:
-            grids[doc['accessors'][p['attributes']['POSITION']]['bufferView']] = 8192
-            grids[doc['accessors'][p['attributes']['NORMAL']]['bufferView']] = 2048
-            grids[doc['accessors'][p['indices']]['bufferView']] = 0
-    r = 0
-    for i,view in enumerate(doc['bufferViews']):
-        o,l = view['byteOffset'],view['byteLength']; k = l//4
-        if grids[i]:
-            f = array('f',bytes(l))
+    values = array('i',bytes(body)); r = 0; out = []
+    for view in doc['bufferViews']:
+        k = view['byteLength']//4
+        if view['kind']=='i':
+            out.append(array('I',accumulate(values[r:r+k])).tobytes()); r += k
+        elif view['kind']=='p':
+            f = array('f',bytes(view['byteLength']))
             for c in range(3):
-                f[c::3] = array('f',(v/grids[i] for v in accumulate(values[r+c*k//3:r+(c+1)*k//3])))
-            out[o:o+l] = f.tobytes()
+                f[c::3] = array('f',(v/2048 for v in accumulate(values[r+c*k//3:r+(c+1)*k//3])))
+            out.append(f.tobytes()); r += k
         else:
-            out[o:o+l] = array('I',accumulate(values[r:r+k])).tobytes()
-        r += k
-    assert r == len(values)
+            m = k//3; f = array('f')
+            for u,v in zip(accumulate(values[r:r+m]),accumulate(values[r+m:r+2*m])):
+                x,y = u/2047,v/2047; z = 1-abs(x)-abs(y)
+                if z<0: x,y = (1-abs(y))*(1 if x>=0 else -1),(1-abs(x))*(1 if y>=0 else -1)
+                l = (x*x+y*y+z*z)**.5; f.extend((x/l,y/l,z/l))
+            out.append(f.tobytes()); r += 2*m
+    assert r==len(values)
+    return doc,out
+
+
+def merged_scene():
+    """Rebuild one GLB from every model file, as the page would hold it all."""
+    doc = {'asset':MODELS['asset'],'materials':MODELS['materials'],'meshes':[],'accessors':[],'bufferViews':[]}
+    out = bytearray()
+    for name,(version,size) in MODELS['files'].items():
+        text = (root/'data'/'models'/(name+'.js')).read_bytes()
+        assert len(text)==size and hashlib.sha1(text).hexdigest()[:10]==version, name
+        part,views = unpack_model(gzip.decompress(base64.b64decode(data_payload('models/'+name))))
+        first_view,first_accessor = len(doc['bufferViews']),len(doc['accessors'])
+        for view,data in zip(part['bufferViews'],views):
+            assert len(data)==view['byteLength']
+            doc['bufferViews'].append({'buffer':0,'byteOffset':len(out),'byteLength':len(data)}); out += data
+        for a in part['accessors']:
+            doc['accessors'].append({**a,'bufferView':a['bufferView']+first_view})
+        for m in part['meshes']:
+            assert MODELS['layers'][m['extras']['layer']]==name
+            doc['meshes'].append({**m,'primitives':[{**p,'attributes':{k:v+first_accessor for k,v in p['attributes'].items()},
+                'indices':p['indices']+first_accessor} for p in m['primitives']]})
+    doc['buffers'] = [{'byteLength':len(out)}]
     meta = json.dumps(doc,separators=(',',':')).encode(); meta += b' '*(-len(meta)%4)
     return (struct.pack('<4sIII4s',b'glTF',2,28+len(meta)+len(out),len(meta),b'JSON')+meta+
             struct.pack('<I4s',len(out),b'BIN\0')+bytes(out))
 
 
-def data_field(name):
-    return html.split("<script>sceneData({",1)[1].split(name+":'",1)[1].split("'",1)[0]
+def thumb_png(thumb):
+    """Thumbnails are PNG files in data/thumbs; small swatches stay inline."""
+    if thumb.startswith('data:image/png;base64,'):
+        return base64.b64decode(thumb.split(',')[1])
+    assert thumb.startswith('data/thumbs/'), thumb
+    return (root/thumb).read_bytes()
 
 
+DATA = embedded('const DATA=')
+MODELS = embedded(',MODELS=')
+for name,(version,size) in DATA.items():
+    text = (root/'data'/(name+'.js')).read_bytes()
+    assert len(text)==size and hashlib.sha1(text).hexdigest()[:10]==version, name
+images,phone = data_payload('images'),data_payload('images-phone')
+assert images.keys()==phone.keys() and images['scans'].keys()==phone['scans'].keys()
+assert len(phone['garden'])<len(images['garden']) and len(phone['scans']['oak'])<len(images['scans']['oak'])
 catalogue = embedded('const library=')
 opening = embedded('function nordic(){return ')
-scene = parse(unpack(gzip.decompress(base64.b64decode(data_field('scene')))))
+scene = parse(merged_scene())
 export = parse((root/'studio.glb').read_bytes())
 layers = Counter(m['extras']['layer'] for m in scene['meshes'])
 assert set(catalogue)<=set(layers)
@@ -86,11 +128,11 @@ assert all('Woven mesh' in finishes('stock:'+k) for k in ('markus','flintan'))
 assert layers['seat:6'] and finishes('seat:6') != finishes('seat:0')
 assert not re.search(r'__[A-Z]+__',html)
 assert not re.search(r'<(?:script|img)\s[^>]*src="https?:',html)
-garden = data_field('garden')
+garden = images['garden']
 assert base64.b64decode(garden,validate=True)==(root/'src/garden.jpg').read_bytes()
-atlas = data_field('surfaces')
+atlas = images['surfaces']
 # The baked light grids: header, then visibility and four lighting setups as half floats.
-grid = gzip.decompress(base64.b64decode(data_field('grid')))
+grid = gzip.decompress(base64.b64decode(data_payload('grid')))
 head = struct.unpack_from('<I',grid)[0]
 grid_meta = json.loads(grid[4:4+head])
 cells = grid_meta['n'][0]*grid_meta['n'][1]*grid_meta['n'][2]
@@ -116,11 +158,11 @@ for key,meta in catalogue.items():
     if not key.startswith('stock:'):
         continue
     assert meta['url'].startswith('https://www.ikea.com/gb/en/p/')
-    assert base64.b64decode(meta['thumb'].split(',')[1]).startswith(b'\x89PNG')
+    assert thumb_png(meta['thumb']).startswith(b'\x89PNG')
     xyz = [scene['accessors'][p['attributes']['POSITION']] for m in scene['meshes']
            if m['extras']['layer']==key for p in m['primitives']]
-    # The page stores positions on a 1/8192 m grid, so allow one grid step (0.12 mm).
-    grid = 1/8192 + 1e-7
+    # The page stores positions on a 1/2048 m grid, so allow one grid step (0.5 mm).
+    grid = 1/2048 + 1e-7
     for axis,field in enumerate('whd'):
         lo=min(a['min'][axis] for a in xyz)
         hi=max(a['max'][axis] for a in xyz)
@@ -140,7 +182,7 @@ for key,slot in fit.items():
             assert not layers[o['layer']], o['layer']
         else:
             assert layers[o['layer']], o['layer']
-            assert base64.b64decode(o['thumb'].split(',')[1]).startswith(b'\x89PNG'), o['key']
+            assert thumb_png(o['thumb']).startswith(b'\x89PNG'), o['key']
     if not slot['finish'] and slot['cat']!='overhead':
         assert exported['fit:%s:listed'%key], key
 assert all(k.split(':')[2]=='listed' for k in exported if k.startswith('fit:'))
@@ -155,7 +197,7 @@ for key,opts in bath.items():
         for layer in meshes:
             assert exported[layer]==(layers[layer] if bath_default[key]==option['key'] else 0), layer
         if meshes:
-            assert base64.b64decode(option['thumb'].split(',')[1]).startswith(b'\x89PNG')
+            assert thumb_png(option['thumb']).startswith(b'\x89PNG')
 assert len({row['url'] for row in storage})==len(storage)
 for row in storage:
     if row['category']=='Bathroom':

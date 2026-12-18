@@ -252,7 +252,7 @@ function optionCard({key,name,size,price,thumb,tag,on,click,label}){
  if(!label)b.type='button';
  b.dataset.key=key;b.className='bathCard';
  b.setAttribute('aria-label',name+(size?' · '+size:''));
- if(thumb){const img=document.createElement('img');img.alt='';img.src=thumb;b.appendChild(img)}
+ if(thumb){const img=document.createElement('img');img.alt='';img.loading='lazy';img.src=thumb;b.appendChild(img)}
  else b.className+=' bare';
  if(tag)b.appendChild(badge(tag));
  const t=document.createElement('strong');t.textContent=name;b.appendChild(t);

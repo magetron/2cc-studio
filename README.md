@@ -1,6 +1,6 @@
 # 2CC studio
 
-An interior planner for one flat, in a single offline web page: [index.html](index.html).
+An interior planner for one flat: [index.html](index.html), with its model, textures and light grids in `data/`. A first visit downloads about 3.5 MB on a phone and 5.7 MB on a desktop (compressed). The rest of the furniture models load when a piece is chosen.
 
 - **3D view, Plan, Walk and Rooms** across the top. In Walk, use the menu at the top left to jump to another room.
 - **One side panel with three tabs.** **Ideas** shows ready-made layouts and storage for each room, with costs. **Furniture** is for swapping or adding IKEA pieces; in Rooms it shows everything in the room on screen. **Style** holds furniture sets, colours, what to show, measuring, saving and export. Use **Hide panel** to give the view the full width.
@@ -8,7 +8,7 @@ An interior planner for one flat, in a single offline web page: [index.html](ind
 - In HD, use **Swap** to choose an item in the room and try another from the same angle. For cabinets, the picker includes IKEA models that fit the available recess and clear nearby furniture. The study desk, chair, rug and daybed can be changed independently. **Undo** restores the previous item. The models use catalogue dimensions and approximate upholstery, joinery and finishes. They are not manufacturer CAD files.
 - The listed layout includes the sage-covered sofa, stacked cushions, brass stools, patterned rugs, quilted mattress and study chair. These are modelled approximations of the listing photos. The viewer keeps its original plan dimensions and embeds no listing photos.
 - **HD view** opens the current room at eye level. Drag to look around, use the arrow keys or WASD to move, and choose Sunlight, Soft sky or Lamplight. When the camera stops, the view is path traced on the graphics card: sun through the window frames, daylight from the windows, the ceiling and wall lights, and light bouncing between surfaces, then denoised and tone mapped. Light from the windows and lamps, and light bouncing between surfaces, is baked into a grid of light probes in the background, so a finished image takes about 2 seconds on a fast graphics card (measured on one desktop card), longer on laptops. The 3D view, Rooms and Walk are lit from the same grid once it is ready, with the same exposure and tone curve as HD, so they match the HD image; until then they use grids for the default layout baked into the page. Phones and iPads skip the path tracer, which stopped 3D on an iPhone: their views use the baked grids and HD uses the simpler lighting. **Save PNG** saves it at up to 2.4 megapixels (1 megapixel on phones). Browsers without floating-point render targets keep the simpler lighting. The garden outside is an illustrative generated backdrop.
-- **Scanned finishes**: the floor and wooden furniture use photo-scanned oak and ash veneer, and the sofas, bedding and curtains use scanned linen and a woven upholstery fabric, with colour, roughness and fine relief. They add about 3 MB to the page.
+- **Scanned finishes**: the floor and wooden furniture use photo-scanned oak and ash veneer, and the sofas, bedding and curtains use scanned linen and a woven upholstery fabric, with colour, roughness and fine relief. They add about 3.4 MB to a desktop's download. Phones download half-size copies (1.3 MB), made by `tools/phone-textures.ps1`, since they draw them at half size.
 - **Rooms**: a close view of each room. Every piece of furniture and every fitting can be swapped for IKEA UK alternatives, with sizes, prices and links. The living room and kitchen can be split at any point or treated as one space.
 - **Dining for guests** (under **Furniture** in the living room or kitchen): several ways to seat six, each with an everyday setup and a guest-night setup, and the new IKEA pieces each one needs.
 - **Space check** for whatever is in the living room and kitchen: seats at the table, free floor in front of the kitchen units, room to pull out a chair, the narrowest point between the living-room door and the hob, and the sofa-to-TV distance. The targets (1 m in front of the kitchen, 75 cm behind a chair, 80 cm walkways) are rules of thumb, not regulations.
@@ -72,11 +72,13 @@ Python 3, standard library only:
 
 ```
 cd src
-python build.py          # writes index.html and studio.glb
+python build.py          # writes index.html, data/ and studio.glb
 cd ..
 python tests/verify.py
 ```
 
-The editor tests run with `node tests/editor.mjs`, or without Node by serving the folder (`python -m http.server`) and opening `/tests/editor.html`.
+To use the page locally, serve the folder (`python -m http.server`) and open `index.html`. The editor tests run with `node tests/editor.mjs`, or in a browser at `/tests/editor.html` on the same server.
+
+The model is split into one file per layer in `data/models/`: the fixed shell, each catalogue piece, fitting and furniture option. The page fetches the files the current layout uses, and others when a piece is swapped in. Catalogue thumbnails are PNG files in `data/thumbs/`.
 
 Phones and iPads do not run the path tracer. They light the views from grids baked on a desktop and stored in `src/lightgrid.bin`. After changing the model, the default layout or the lighting, bake them again: run `python tools/receive_grid.py`, open the built page in a desktop browser, paste `tools/bake-grid.js` into the console, run `await bakeGrids()`, then build again.

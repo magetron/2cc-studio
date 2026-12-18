@@ -210,7 +210,7 @@ function renderCards(){
    a.title='View '+m.name+' on IKEA UK';
    const info=card.querySelectorAll('span');
    info[0].textContent=m.finish;info[1].textContent=m.storage?storeSize(m)+' · '+m.price:sizeText(m,m.round);
-   const img=document.createElement('img');img.alt=m.name+' '+m.finish;img.src=m.thumb;
+   const img=document.createElement('img');img.alt=m.name+' '+m.finish;img.loading='lazy';img.src=m.thumb;
    img.draggable=true;img.title='Drag onto the floor to place';
    img.ondragstart=e=>{e.dataTransfer.setData('application/x-2cc-piece',key);e.dataTransfer.effectAllowed='copy';$('stage').classList.add('dragging')};
    img.ondragend=()=>$('stage').classList.remove('dragging');
@@ -458,14 +458,25 @@ window.onkeydown=e=>{
 };
 window.onkeyup=e=>{if(keys.delete(e.key.toLowerCase()))update()};window.onblur=()=>{keys.clear();finishDrag()};
 
-// Export the open-top apartment with only the chosen mesh instances.
+// Export the open-top apartment with only the chosen mesh instances. Every layer in use
+// has been fetched; the buffer holds the model files those meshes come from.
 function exportScene(){
- const scene={...doc,materials:copy(doc.materials),meshes:[],nodes:[],scenes:[{nodes:[]}],scene:0};
+ const scene={asset:MODELS.asset,materials:copy(MODELS.materials),meshes:[],nodes:[],scenes:[{nodes:[]}],scene:0,accessors:[],bufferViews:[],buffers:[{byteLength:0}]};
  scene.materials.forEach(m=>{
    const rgb=rgbFor(m);m.extras.srgb=rgb;
    m.pbrMetallicRoughness.baseColorFactor=[...rgb.map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4),m.pbrMetallicRoughness.baseColorFactor?.[3]??1];
  });
- for(const m of doc.meshes){
+ const bases=new Map();let size=0;
+ const addMesh=(m,model)=>{
+   if(!bases.has(model)){bases.set(model,size);size+=model.chunk.length}
+   const base=bases.get(model),take=id=>{
+     const a={...model.data.accessors[id]},v=model.data.bufferViews[a.bufferView];
+     a.bufferView=scene.bufferViews.push({buffer:0,byteOffset:base+v.byteOffset,byteLength:v.byteLength,target:v.kind==='i'?34963:34962})-1;
+     return scene.accessors.push(a)-1;
+   };
+   return scene.meshes.push({...m,primitives:m.primitives.map(p=>({...p,attributes:{POSITION:take(p.attributes.POSITION),NORMAL:take(p.attributes.NORMAL)},indices:take(p.indices)}))})-1;
+ };
+ for(const model of models)for(const m of model.data.meshes){
    const k=m.extras.layer;
    if(['ceiling','overhead','sills'].includes(k))continue;
    if(k==='storage'&&!storage)continue;
@@ -478,21 +489,25 @@ function exportScene(){
    const instances=library[k]||dress?(activeFurniture?pieces.filter(p=>dress?
      dressingLayer(p)===k:p.key===k):[]):[null];
    if(!instances.length)continue;
-   const idx=scene.meshes.push(m)-1;
+   const idx=addMesh(m,model);
    for(const it of instances){
      const {move,size}=hanging||pose(it),a=-(hanging?.a||it?.a||0)*rad/2;
      scene.scenes[0].nodes.push(scene.nodes.length);
      scene.nodes.push({name:it?pieceName(it):m.name,mesh:idx,translation:[move[0],bathOffset(k)+rugLift(it),move[1]],rotation:[0,sin(a),0,cos(a)],scale:size});
    }
  }
+ scene.buffers[0].byteLength=size;
+ const bin=new Uint8Array(size);
+ for(const [model,base] of bases)bin.set(model.chunk,base);
  const raw=new TextEncoder().encode(JSON.stringify(scene)),length=Math.ceil(raw.length/4)*4;
  const data=new Uint8Array(28+length+bin.length),v=new DataView(data.buffer);
  [0x46546c67,2,data.length,length,0x4e4f534a].forEach((n,i)=>v.setUint32(i*4,n,true));
  data.fill(32,20,20+length);data.set(raw,20);v.setUint32(20+length,bin.length,true);v.setUint32(24+length,0x004e4942,true);
  data.set(bin,28+length);return data;
 }
-$('download').onclick=()=>{
+$('download').onclick=async()=>{
  if(!sceneReady)return;
+ requestLayers();await Promise.allSettled(Object.values(modelLoads));
  const a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([exportScene()],{type:'model/gltf-binary'}));
  a.download='2cc-layout.glb';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
@@ -504,4 +519,5 @@ const startPhoto=window.location?.hash.match(/^#advert(?:-([1-7]))?$/);
 if(startPhoto&&!recoveredLayout)viewListing(Number(startPhoto[1]||1)-1);
 if(!recoveredLayout)ideasFromLink(window.location?.hash,true);
 window.addEventListener('hashchange',()=>ideasFromLink(window.location.hash));
-function sceneArrived(){loadScene().catch(fail);}
+// Start fetching the flat once the layout is known.
+loadScene().catch(fail);

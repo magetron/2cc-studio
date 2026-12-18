@@ -109,7 +109,7 @@ function depthMap(size){
 }
 const skyDepth=depthMap(min(2048,gl.getParameter(gl.MAX_TEXTURE_SIZE))),floorDepth=depthMap(1024);
 const areaDepth=depthMap(1024),garden=gl.createTexture(),surfaces=gl.createTexture();
-let dirtyLight=true,doc,bin,hd=false,fullSize=false,bedSun=false;
+let dirtyLight=true,hd=false,fullSize=false,bedSun=false;
 function changed(){dirtyLight=true;ptGeometryDirty=true;update()}
 function rgbFor(m){
  const tone=bathMaterial(m)||fitMaterial(m)?.colour;
@@ -121,6 +121,7 @@ function rgbFor(m){
 }
 function drawMeshes(u,cut,depthOnly,reflection=false){
  gl.uniform1i(u.depthOnly,depthOnly);
+ if(missingLayers.size)requestLayers();
  const room=mode==='room'&&!inBath(),near=depthOnly?new Set():nearWalls();
  function drawPart(item,it=null,id=0){
    const c=item.category;
@@ -169,7 +170,7 @@ function drawMeshes(u,cut,depthOnly,reflection=false){
    }
  }
  if(!inBath()&&!reflection&&activeFurniture)pieces.forEach((it,j)=>{
-    for(const p of byLayer[it.key]){
+    for(const p of byLayer[it.key]||[]){
       if(materials[p.material].extras.surface===15){
         if(!depthOnly)glass.push([p,it]);
       }else drawPart(p,it,j+1);
@@ -222,38 +223,93 @@ function ensureStanding(){
 // Photo-scanned finishes from Poly Haven (CC0): oak, ash, linen and a woven upholstery.
 // Units 29-31 stay bound to them for every surface pass.
 const scanUnits={floorOak:29,pbr:30,pbrRough:31};
-// The model and textures arrive in a second script at the end of the page.
-var SCANS={},sceneBytes='',gardenJpeg='',surfacesJpeg='',gridBytes='';
-function sceneData(d){
- if(startError)return;
- sceneBytes=d.scene;gardenJpeg=d.garden;surfacesJpeg=d.surfaces;SCANS=d.scans;gridBytes=d.grid||'';
- sceneArrived();
+// The textures, light grids and model come from files in data/ (see build.py). Each
+// file is a script that calls dataArrived, so the page also opens from a folder. The
+// model comes in pieces, one per layer, and the page fetches only the pieces in use.
+const DATA=__DATA__,MODELS=__MODELS__;
+const dataWaiting={},dataLoads={},loadProgress={want:0,done:0};
+function dataFile(name,[version,size]){
+ return dataLoads[name]??=new Promise((resolve,reject)=>{
+   const s=document.createElement('script');
+   dataWaiting[name]=payload=>{s.remove();loadProgress.done+=size;showProgress();resolve(payload)};
+   s.onerror=()=>{s.remove();delete dataLoads[name];delete dataWaiting[name];
+     reject(Error('Could not download the '+name.replace('models/','')+' data. Check the connection and reload the page.'))};
+   s.src='data/'+name+'.js?v='+version;loadProgress.want+=size;document.head.append(s);
+ });
 }
-// Reverse the packing in build.py (pack_scene): rejoin the byte planes, add up the
-// differences, and lay out all vertex data first and all indices after it, so the two
-// halves go to the graphics card as separate buffers.
-function unpackScene(bytes){
+function dataArrived(name,payload){const done=dataWaiting[name];delete dataWaiting[name];done?.(payload)}
+function showProgress(){
+ if(!sceneReady&&!startError&&loadProgress.want)$('msg').textContent='Loading the flat… '+Math.floor(99*loadProgress.done/loadProgress.want)+'%';
+}
+async function gunzip64(text){
+ let bytes;
+ if(Uint8Array.fromBase64)bytes=Uint8Array.fromBase64(text);
+ else{const s=atob(text);bytes=new Uint8Array(s.length);for(let i=0;i<s.length;i++)bytes[i]=s.charCodeAt(i)}
+ return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+}
+const layerFiles=MODELS.layers,modelLoads={},models=[];
+const missingLayers=new Set(Object.keys(layerFiles));
+// Fetch the file that holds a layer, once. A failed download may be tried again later.
+function needLayer(k){
+ const f=layerFiles[k];
+ if(!f)return null;
+ if(!modelLoads[f]){
+   const same=Object.keys(layerFiles).filter(layer=>layerFiles[layer]===f);
+   same.forEach(layer=>missingLayers.delete(layer));
+   const load=modelLoads[f]=dataFile('models/'+f,MODELS.files[f]).then(gunzip64).then(addModel);
+   load.then(()=>{if(sceneReady)changed()},e=>{
+     console.warn(e.message);
+     setTimeout(()=>{delete modelLoads[f];same.forEach(layer=>missingLayers.add(layer))},15000);
+   });
+ }
+ return modelLoads[f];
+}
+// Layers the current layout uses: the shell, the chosen fittings and shower-room parts,
+// and every piece with its styling.
+function layerInUse(k){
+ if(!k.includes(':'))return true;
+ const [,slot,key]=k.split(':');
+ if(isBath(k))return slot==='shell'||bath[slot]===key;
+ if(isFit(k))return fit[slot]===key;
+ return false;
+}
+function requestLayers(){
+ if(!missingLayers.size)return [];
+ const want=[...missingLayers].filter(layerInUse);
+ if(activeFurniture)for(const it of pieces)want.push(it.key,dressingLayer(it));
+ return [...new Set(want)].filter(k=>k&&missingLayers.has(k)).map(needLayer);
+}
+// Reverse the packing in build.py (pack_models): rejoin the byte planes, add up the
+// differences, turn the octahedral normals back into vectors, and lay out all vertex
+// data first and all indices after it, so the two halves go to the graphics card as
+// separate buffers.
+function unpackModel(bytes){
  const n=new DataView(bytes.buffer,bytes.byteOffset,4).getUint32(0,true);
  const data=JSON.parse(new TextDecoder().decode(bytes.subarray(4,4+n)));
  const planes=bytes.subarray(4+n),count=planes.length/4;
  const p0=planes.subarray(0,count),p1=planes.subarray(count,2*count),p2=planes.subarray(2*count,3*count),p3=planes.subarray(3*count);
- const kind=[];
- for(const m of data.meshes)for(const p of m.primitives){
-   kind[data.accessors[p.attributes.POSITION].bufferView]=8192;
-   kind[data.accessors[p.attributes.NORMAL].bufferView]=2048;
-   kind[data.accessors[p.indices].bufferView]=0;
- }
- const views=data.bufferViews,total=data.buffers[0].byteLength;
+ const views=data.bufferViews;
+ let total=0,vertexBytes=0;for(const v of views){total+=v.byteLength;if(v.kind!=='i')vertexBytes+=v.byteLength}
  const chunk=new Uint8Array(total),f32=new Float32Array(chunk.buffer),u32=new Uint32Array(chunk.buffer);
- let vertexBytes=0;for(let i=0;i<views.length;i++)if(kind[i])vertexBytes+=views[i].byteLength;
  let r=0,vertexAt=0,indexAt=vertexBytes;
- for(let i=0;i<views.length;i++){
-   const v=views[i],len=v.byteLength/4,grid=kind[i];
-   v.byteOffset=grid?vertexAt:indexAt;
+ for(const v of views){
+   const len=v.byteLength/4;
+   v.byteOffset=v.kind==='i'?indexAt:vertexAt;
    const at=v.byteOffset/4;
-   if(grid){
-     const third=len/3,step=1/grid;
+   if(v.kind==='p'){
+     const third=len/3,step=1/2048;
      for(let c=0;c<3;c++){let sum=0;for(let j=0;j<third;j++,r++){sum+=p0[r]|p1[r]<<8|p2[r]<<16|p3[r]<<24;f32[at+j*3+c]=sum*step}}
+     vertexAt+=v.byteLength;
+   }else if(v.kind==='n'){
+     const n=len/3,u=new Int32Array(n),q=2047;
+     let sum=0;for(let j=0;j<n;j++,r++){sum+=p0[r]|p1[r]<<8|p2[r]<<16|p3[r]<<24;u[j]=sum}
+     sum=0;
+     for(let j=0;j<n;j++,r++){
+       sum+=p0[r]|p1[r]<<8|p2[r]<<16|p3[r]<<24;
+       let x=u[j]/q,y=sum/q;const z=1-Math.abs(x)-Math.abs(y);
+       if(z<0){const t=x;x=(1-Math.abs(y))*(t>=0?1:-1);y=(1-Math.abs(t))*(y>=0?1:-1)}
+       const l=Math.hypot(x,y,z),o=at+j*3;f32[o]=x/l;f32[o+1]=y/l;f32[o+2]=z/l;
+     }
      vertexAt+=v.byteLength;
    }else{
      let sum=0;for(let j=0;j<len;j++,r++){sum+=p0[r]|p1[r]<<8|p2[r]<<16|p3[r]<<24;u32[at+j]=sum}
@@ -262,8 +318,8 @@ function unpackScene(bytes){
  }
  return {data,chunk,vertexBytes};
 }
-async function loadScans(){
- const img=async name=>{const i=new Image();i.src='data:image/jpeg;base64,'+SCANS[name];await i.decode();return i};
+async function loadScans(scans,small){
+ const img=async name=>{const i=new Image();i.src='data:image/jpeg;base64,'+scans[name];await i.decode();return i};
  const names=['oak','ash','linen','hessian'];
  const [colours,heights,roughs]=await Promise.all([names.map(img),['linen-height','hessian-height'].map(img),names.map(n=>img(n+'-rough'))].map(a=>Promise.all(a)));
  const canvas=document.createElement('canvas'),c2=canvas.getContext('2d',{willReadFrequently:true});
@@ -290,7 +346,7 @@ async function loadScans(){
  };
  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
  // Half size on phones: a quarter of the graphics memory, and the screen is small.
- const oak=phoneLayout()?1024:2048,cloth=oak/2;
+ const oak=small?1024:2048,cloth=oak/2;
  gl.activeTexture(gl.TEXTURE0+scanUnits.floorOak);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,oak,oak,0,gl.RGBA,gl.UNSIGNED_BYTE,pack(colours[0],oak));params(gl.TEXTURE_2D);
  gl.activeTexture(gl.TEXTURE0+scanUnits.pbr);gl.bindTexture(gl.TEXTURE_2D_ARRAY,gl.createTexture());
@@ -317,29 +373,16 @@ function finishFor(m,rule){
  }
  return scanFinish.get(key);
 }
-async function loadScene(){
- const landscape=new Image();
- landscape.src='data:image/jpeg;base64,'+gardenJpeg;
- const finishes=new Image();
- finishes.src='data:image/jpeg;base64,'+surfacesJpeg;
- await Promise.all([landscape.decode(),finishes.decode(),loadScans()]);
- for(const [img,tex,unit] of [[landscape,garden,6],[finishes,surfaces,8]]){
-   gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,tex);
-   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);
-   for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.MIRRORED_REPEAT);
-   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-   gl.generateMipmap(gl.TEXTURE_2D);
- }
- gl.activeTexture(gl.TEXTURE0);
- const zipped=Uint8Array.from(atob(sceneBytes),x=>x.charCodeAt(0));sceneBytes='';
- const stream=new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'));
- const {data,chunk,vertexBytes}=unpackScene(new Uint8Array(await new Response(stream).arrayBuffer()));
- doc=data;bin=chunk;
- // Vertices and indices go up once each.
+// One file of the model: its meshes go to the graphics card as one vertex buffer and
+// one index buffer, with an array object per mesh part.
+function addModel(bytes){
+ const {data,chunk,vertexBytes}=unpackModel(bytes);
+ const vaoWas=gl.getParameter(gl.VERTEX_ARRAY_BINDING),bufferWas=gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+ gl.bindVertexArray(null);
  const buf=(target,part)=>{const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,part,gl.STATIC_DRAW);return b};
  const attr=buf(gl.ARRAY_BUFFER,chunk.subarray(0,vertexBytes)),index=buf(gl.ELEMENT_ARRAY_BUFFER,chunk.subarray(vertexBytes));
  const offset=id=>data.bufferViews[data.accessors[id].bufferView].byteOffset;
- materials=data.materials;
+ const added=[];
  for(const item of data.meshes)for(const p of item.primitives){
    const vao=gl.createVertexArray();gl.bindVertexArray(vao);
    gl.bindBuffer(gl.ARRAY_BUFFER,attr);
@@ -348,15 +391,40 @@ async function loadScene(){
     gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,0,offset(id))
    });
    const layer=item.extras.layer;
-   parts.push({category:layer,hanging:wallHanging(item.name),material:p.material,vao,count:data.accessors[p.indices].count,start:offset(p.indices),drawAt:offset(p.indices)-vertexBytes,
-     pos:offset(p.attributes.POSITION),vertices:data.accessors[p.attributes.POSITION].count,
+   added.push({category:layer,hanging:wallHanging(item.name),material:p.material,vao,count:data.accessors[p.indices].count,start:offset(p.indices),drawAt:offset(p.indices)-vertexBytes,
+     pos:offset(p.attributes.POSITION),vertices:data.accessors[p.attributes.POSITION].count,bin:chunk,
      side:sideOf(item.name||'',layer),minY:data.accessors[p.attributes.POSITION].min?.[1]??0});
  }
- for(const p of parts)(byLayer[p.category]??=[]).push(p);
- gl.bindVertexArray(null);
+ gl.bindVertexArray(vaoWas);gl.bindBuffer(gl.ARRAY_BUFFER,bufferWas);
+ parts.push(...added);
+ for(const p of added)(byLayer[p.category]??=[]).push(p);
+ models.push({data,chunk});
+}
+async function loadScene(){
+ materials=MODELS.materials;
+ // Phones draw the large images at half size, so they download half-size copies.
+ const small=phoneLayout(),images=small?'images-phone':'images';
+ const layersLoaded=Promise.all(requestLayers()),pictures=dataFile(images,DATA[images]);
+ layersLoaded.catch(()=>{});
+ const grid=DATA.grid?dataFile('grid',DATA.grid).catch(e=>{console.warn(e.message);return ''}):'';
+ const {garden:gardenJpeg,surfaces:surfacesJpeg,scans}=await pictures;
+ const landscape=new Image();
+ landscape.src='data:image/jpeg;base64,'+gardenJpeg;
+ const finishes=new Image();
+ finishes.src='data:image/jpeg;base64,'+surfacesJpeg;
+ await Promise.all([landscape.decode(),finishes.decode(),loadScans(scans,small)]);
+ for(const [img,tex,unit] of [[landscape,garden,6],[finishes,surfaces,8]]){
+   gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,tex);
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);
+   for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.MIRRORED_REPEAT);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+   gl.generateMipmap(gl.TEXTURE_2D);
+ }
+ gl.activeTexture(gl.TEXTURE0);
+ await layersLoaded;
  // Baked light for the views; the flat still opens without it.
- try{await loadBakedGrid(gridBytes)}catch(e){console.warn('Baked light grid unavailable:',e.message)}
- gridBytes='';sceneReady=true;resize();$('msg').hidden=true;view.style.visibility='';sessionStorage.removeItem('2cc.glRetry');
+ try{await loadBakedGrid(await grid)}catch(e){console.warn('Baked light grid unavailable:',e.message)}
+ sceneReady=true;resize();$('msg').hidden=true;view.style.visibility='';sessionStorage.removeItem('2cc.glRetry');
 }
 // A second camera reflected about the plane of the selected mirror.
 const mirrorFbo=gl.createFramebuffer(),mirrorDepth=gl.createRenderbuffer();

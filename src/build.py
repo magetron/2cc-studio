@@ -1,5 +1,5 @@
 """Run with Python 3.10+ to regenerate both standalone outputs."""
-import json, base64, gzip, struct
+import json, base64, gzip, struct, hashlib, re
 from array import array
 from itertools import accumulate
 from pathlib import Path
@@ -13,7 +13,16 @@ import dining
 import fittings
 import storage
 from catalogue import catalogue
-from thumbnails import render, swatch
+from thumbnails import render as render_png, swatch
+
+# Thumbnails go in data/thumbs as PNG files named by their content, so the page loads
+# only those on screen. Small colour swatches stay in the page.
+thumb_files={}
+def render(*args):
+    data=base64.b64decode(render_png(*args).split(',',1)[1])
+    name=hashlib.sha1(data).hexdigest()[:12]+'.png'
+    thumb_files[name]=data
+    return 'data/thumbs/'+name
 
 styling.dress_cabinets()
 
@@ -83,12 +92,13 @@ for slot in fittings.slots.values():
         elif spec['key']!='off':
             spec['thumb']=render(spec['layer'],spec.get('turn',0))
 raw = geometry.glb()
-# The page carries the model in a compact form that gzip can shrink about fivefold.
-# Positions sit on a 1/8192 m grid (0.12 mm) and normals on a 1/2048 grid. Each
-# coordinate is stored as the difference from the previous vertex, each index as the
-# difference from the previous index, and the int32 values are split into four byte
-# planes. unpackScene in viewer.js reverses this.
-POSITION_GRID,NORMAL_GRID=8192,2048
+# The page loads the model in pieces: one file per layer (each catalogue piece, fitting
+# and furniture option) and one for the fixed shell, so the first view downloads only
+# what it shows. Positions sit on a 1/2048 m grid (0.5 mm). Normals are stored as two
+# octahedral coordinates in steps of 1/2047 (under 0.1 degrees). Each value is stored
+# as the difference from the previous one, and the int32 values are split into four
+# byte planes, which gzip packs well. unpackModel in viewer.js reverses this.
+POSITION_GRID,NORMAL_STEPS=2048,2047
 def view_kinds(doc):
     kinds={}
     for mesh in doc['meshes']:
@@ -98,73 +108,116 @@ def view_kinds(doc):
             kinds[doc['accessors'][p['indices']]['bufferView']]='index'
     assert len(kinds)==len(doc['bufferViews'])
     return kinds
-def pack_scene(raw):
+def oct_encode(x,y,z):
+    l=abs(x)+abs(y)+abs(z) or 1;x/=l;y/=l
+    if z<0:x,y=(1-abs(y))*(1 if x>=0 else -1),(1-abs(x))*(1 if y>=0 else -1)
+    return round(x*NORMAL_STEPS),round(y*NORMAL_STEPS)
+def oct_decode(u,v):
+    x,y=u/NORMAL_STEPS,v/NORMAL_STEPS;z=1-abs(x)-abs(y)
+    if z<0:x,y=(1-abs(y))*(1 if x>=0 else -1),(1-abs(x))*(1 if y>=0 else -1)
+    l=(x*x+y*y+z*z)**.5
+    return x/l,y/l,z/l
+def deltas(seq):
+    out=[];before=0
+    for now in seq:out.append(now-before);before=now
+    return out
+def model_file(layer):
+    return 'shell' if ':' not in layer else re.sub(r'[^A-Za-z0-9-]','',layer.replace(':','-'))
+def pack_models(raw):
     n=struct.unpack_from('<I',raw,12)[0]
     doc=json.loads(raw[20:20+n]);data=raw[28+n:]
-    kinds=view_kinds(doc);values=array('i');end=0
-    accessors={x['bufferView']:x for x in doc['accessors']}
-    def deltas(seq):
-        seq=list(seq);return [now-before for before,now in zip([0]+seq[:-1],seq)]
-    for i,view in enumerate(doc['bufferViews']):
-        assert view['byteOffset']==end and (kinds[i]=='index' or view['byteLength']%12==0)
-        end=view['byteOffset']+view['byteLength']
-        chunk=data[view['byteOffset']:end]
-        if kinds[i]=='index':
-            values.extend(deltas(array('I',chunk)))
-            continue
-        grid=POSITION_GRID if kinds[i]=='position' else NORMAL_GRID
-        snapped=[round(x*grid) for x in array('f',chunk)]
-        for c in range(3):values.extend(deltas(snapped[c::3]))
-        # Bounds of the stored (snapped) values.
-        accessor=accessors[i]
-        accessor['min']=[min(snapped[c::3])/grid for c in range(3)]
-        accessor['max']=[max(snapped[c::3])/grid for c in range(3)]
-    assert end==len(data)==doc['buffers'][0]['byteLength']
-    body=values.tobytes()
-    meta=json.dumps(doc,separators=(',',':')).encode()
-    packed=struct.pack('<I',len(meta))+meta+b''.join(body[k::4] for k in range(4))
-    # Check the round trip against the original model.
-    check=unpack_scene(packed)
-    for i,view in enumerate(doc['bufferViews']):
-        o,l=view['byteOffset'],view['byteLength']
-        if kinds[i]=='index':
-            assert check[o:o+l]==data[o:o+l]
-        else:
-            grid=POSITION_GRID if kinds[i]=='position' else NORMAL_GRID
-            a,b=array('f',data[o:o+l]),array('f',check[o:o+l])
-            assert max((abs(x-y) for x,y in zip(a,b)),default=0)<=.5/grid+1e-6
-    return packed
-def unpack_scene(packed):
+    kinds=view_kinds(doc);groups={}
+    for m in doc['meshes']:
+        groups.setdefault(model_file(m['extras']['layer']),[]).append(m)
+    layers={m['extras']['layer']:model_file(m['extras']['layer']) for m in doc['meshes']}
+    for name in groups:
+        assert name=='shell' or sum(f==name for f in layers.values())==1,name
+    files={}
+    for name,meshes in groups.items():
+        sub={'meshes':[],'accessors':[],'bufferViews':[]};values=array('i');originals=[]
+        def take(a):
+            acc=dict(doc['accessors'][a]);view=doc['bufferViews'][acc['bufferView']]
+            chunk=data[view['byteOffset']:view['byteOffset']+view['byteLength']]
+            kind=kinds[acc['bufferView']]
+            if kind=='index':
+                values.extend(deltas(array('I',chunk)))
+            elif kind=='position':
+                snapped=[round(x*POSITION_GRID) for x in array('f',chunk)]
+                for c in range(3):values.extend(deltas(snapped[c::3]))
+                acc['min']=[min(snapped[c::3])/POSITION_GRID for c in range(3)]
+                acc['max']=[max(snapped[c::3])/POSITION_GRID for c in range(3)]
+            else:
+                f=array('f',chunk);uv=[oct_encode(*f[j:j+3]) for j in range(0,len(f),3)]
+                for c in range(2):values.extend(deltas([q[c] for q in uv]))
+                acc.pop('min',None);acc.pop('max',None)
+            originals.append((kind,chunk))
+            sub['bufferViews'].append({'byteLength':view['byteLength'],'kind':kind[0]})
+            acc['bufferView']=len(sub['bufferViews'])-1
+            sub['accessors'].append(acc)
+            return len(sub['accessors'])-1
+        for m in meshes:
+            sub['meshes'].append({**m,'primitives':[{**p,'attributes':{'POSITION':take(p['attributes']['POSITION']),
+                'NORMAL':take(p['attributes']['NORMAL'])},'indices':take(p['indices'])} for p in m['primitives']]})
+        meta=json.dumps(sub,separators=(',',':')).encode()
+        body=values.tobytes()
+        packed=struct.pack('<I',len(meta))+meta+b''.join(body[k::4] for k in range(4))
+        # Check the round trip against the original model.
+        for (kind,chunk),(kind2,out) in zip(originals,unpack_model(packed)):
+            assert kind==kind2
+            if kind=='index':
+                assert out==chunk
+            elif kind=='position':
+                a,b=array('f',chunk),array('f',out)
+                assert max((abs(x-y) for x,y in zip(a,b)),default=0)<=.5/POSITION_GRID+1e-6
+            else:
+                a,b=array('f',chunk),array('f',out)
+                for j in range(0,len(a),3):
+                    l=(a[j]*a[j]+a[j+1]*a[j+1]+a[j+2]*a[j+2])**.5
+                    if l>.5:assert a[j]*b[j]+a[j+1]*b[j+1]+a[j+2]*b[j+2]>.99999*l,name
+        files[name]=gzip.compress(packed,9,mtime=0)
+    return {'asset':doc['asset'],'materials':doc['materials'],'layers':layers},files
+def unpack_model(packed):
+    """Decode one packed model file: (kind, bytes) for each buffer view, in order."""
     n=struct.unpack_from('<I',packed)[0]
     doc=json.loads(packed[4:4+n]);planes=packed[4+n:];count=len(planes)//4
     body=bytearray(len(planes))
     for k in range(4):body[k::4]=planes[k*count:(k+1)*count]
-    values=array('i',bytes(body));out=bytearray(doc['buffers'][0]['byteLength'])
-    kinds=view_kinds(doc);r=0
-    for i,view in enumerate(doc['bufferViews']):
-        o,l=view['byteOffset'],view['byteLength'];k=l//4
-        if kinds[i]=='index':
-            out[o:o+l]=array('I',accumulate(values[r:r+k])).tobytes()
-        else:
-            grid=POSITION_GRID if kinds[i]=='position' else NORMAL_GRID
-            f=array('f',bytes(l))
+    values=array('i',bytes(body));r=0;out=[]
+    for view in doc['bufferViews']:
+        k=view['byteLength']//4
+        if view['kind']=='i':
+            out.append(('index',array('I',accumulate(values[r:r+k])).tobytes()));r+=k
+        elif view['kind']=='p':
+            f=array('f',bytes(view['byteLength']))
             for c in range(3):
-                f[c::3]=array('f',(v/grid for v in accumulate(values[r+c*k//3:r+(c+1)*k//3])))
-            out[o:o+l]=f.tobytes()
-        r+=k
-    return bytes(out)
+                f[c::3]=array('f',(v/POSITION_GRID for v in accumulate(values[r+c*k//3:r+(c+1)*k//3])))
+            out.append(('position',f.tobytes()));r+=k
+        else:
+            m=k//3;us=list(accumulate(values[r:r+m]));vs=list(accumulate(values[r+m:r+2*m]))
+            out.append(('normal',array('f',[c for u,v in zip(us,vs) for c in oct_decode(u,v)]).tobytes()));r+=2*m
+    assert r==len(values)
+    return out
 scripts = ('lang','planner','viewer','pathtrace','bathroom','rooms','storage','layouts','ideas','cabinets','studio')
 html=read('viewer.html').replace('/*SHADERS*/',read('shaders.js')).replace('/*APP*/','\n'.join(read(name+'.js') for name in scripts))
 html=html.replace('__BATH__',json.dumps(bathroom.options,separators=(',',':')))
 html=html.replace('__BATHLISTED__',json.dumps(bathroom.listed,separators=(',',':')))
 html=html.replace('__FIT__',json.dumps(fittings.slots,separators=(',',':')))
 html=html.replace('__OPENING__',json.dumps(opening,separators=(',',':')))
-html=html.replace('__SCENE__',base64.b64encode(gzip.compress(pack_scene(raw),9,mtime=0)).decode())
-html=html.replace('__GARDEN__',base64.b64encode((src/'garden.jpg').read_bytes()).decode('ascii'))
-html=html.replace('__SURFACES__',base64.b64encode((src/'surfaces.jpg').read_bytes()).decode('ascii'))
-# Photo-scanned finishes from Poly Haven (CC0), reduced for the page.
-scans={f.stem:base64.b64encode(f.read_bytes()).decode('ascii') for f in sorted((src/'textures').glob('*.jpg'))}
-html=html.replace('__SCANS__',json.dumps(scans,separators=(',',':')))
+# Data files, each a script that calls dataArrived, so the page also works opened from
+# a folder. Phones get half-size images (tools/phone-textures.ps1): they draw them at
+# half size anyway.
+def b64(data):return base64.b64encode(data).decode('ascii')
+def images(phone):
+    def pick(name):
+        small=src/'textures'/'phone'/Path(name).name
+        return (small if phone and small.exists() else src/name).read_bytes()
+    return {'garden':b64(pick('garden.jpg')),'surfaces':b64(pick('surfaces.jpg')),
+            'scans':{f.stem:b64(pick('textures/'+f.name)) for f in sorted((src/'textures').glob('*.jpg'))}}
+data_files={}
+def data_file(name,payload):
+    text=('dataArrived(%s,%s)\n'%(json.dumps(name),json.dumps(payload,separators=(',',':')))).encode('ascii')
+    data_files[name]=text
+    return [hashlib.sha1(text).hexdigest()[:10],len(text)]
 # Light grids baked on a desktop by tools/bake-grid.js, for devices without the path
 # tracer. Light values keep 7 of 10 mantissa bits (0.4%); visibility stays exact.
 # Bytes go in two planes, low then high, which gzip packs better.
@@ -181,10 +234,15 @@ def pack_grid(path):
     head=json.dumps(meta,separators=(',',':')).encode();head+=b' '*(-len(head)%4)
     return struct.pack('<I',len(head))+head+bytes(body[0::2]+body[1::2])
 grid=pack_grid(src/'lightgrid.bin')
-html=html.replace('__GRID__',base64.b64encode(gzip.compress(grid,9,mtime=0)).decode() if grid else '')
+DATA={'images':data_file('images',images(False)),'images-phone':data_file('images-phone',images(True))}
+if grid:DATA['grid']=data_file('grid',b64(gzip.compress(grid,9,mtime=0)))
+MODELS,model_files=pack_models(raw)
+MODELS['files']={name:data_file('models/'+name,b64(packed)) for name,packed in model_files.items()}
 html=html.replace('__OBJECTS__',json.dumps(geometry.obstacles,separators=(',',':')))
 html=html.replace('__CATALOGUE__',json.dumps(catalogue,separators=(',',':')))
 html=html.replace('__CHOICES__',json.dumps(model.choices,ensure_ascii=True))
+html=html.replace('__DATA__',json.dumps(DATA,separators=(',',':')))
+html=html.replace('__MODELS__',json.dumps(MODELS,separators=(',',':')))
 html=html.replace('__OUTLINE__',json.dumps(model.OUTLINE))
 # Bake the default layout into the standalone GLB, excluding the ceiling.
 def export_opening():
@@ -235,7 +293,16 @@ def publish(path,data):
 
 publish(root/'studio.glb',standalone)
 publish(root/'index.html',html.encode('utf-8'))
+# The data folder holds only what this build wrote: stale files go.
+written={root/'data'/(name+'.js'):text for name,text in data_files.items()}
+written.update({root/'data'/'thumbs'/name:png for name,png in thumb_files.items()})
+for path,data in written.items():
+    path.parent.mkdir(parents=True,exist_ok=True)
+    if not path.exists() or path.read_bytes()!=data:publish(path,data)
+for path in (root/'data').rglob('*'):
+    if path.is_file() and path not in written:path.unlink()
 # A small page that runs the 3D start-up steps one at a time, for phones that fail.
 publish(root/'gl-check.html',read('gl-check.html').replace('/*SHADERS*/',read('shaders.js')).encode('utf-8'))
-print('Plan area %.2f m2 | %d triangles | %d KB offline viewer' %
-      (model.AREA,sum(len(v[2]) for v in geometry.meshes.values())//3,len(html)//1024))
+print('Plan area %.2f m2 | %d triangles | page %d KB | data %d KB in %d files, models %d KB' %
+      (model.AREA,sum(len(v[2]) for v in geometry.meshes.values())//3,len(html)//1024,
+       sum(map(len,written.values()))//1024,len(written),sum(v[1] for v in MODELS['files'].values())//1024))
