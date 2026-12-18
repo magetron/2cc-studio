@@ -90,7 +90,8 @@ async function run(){
 
   mark('WebGL 1');await pause(60);
   {const c=document.createElement('canvas').getContext('webgl');
-   log('WebGL 1: '+(c?'yes':'no'));if(c)c.getExtension('WEBGL_lose_context')?.loseContext();}
+   log('WebGL 1: '+(!c?'no':c.isContextLost()?'created, LOST straight away':'yes'));
+   if(c&&!c.isContextLost())c.getExtension('WEBGL_lose_context')?.loseContext();}
 
   mark('WebGL 2 with default settings');await pause(60);
   let c=context({},'WebGL 2 (default settings)');
@@ -134,6 +135,10 @@ async function run(){
   }
   await pause(300);
   finish(c);
+  mark('WebGL 2 again after 2 s');await pause(2000);
+  {const again=document.createElement('canvas').getContext('webgl2');
+   log('WebGL 2 again after 2 s: '+(!again?'no context':again.isContextLost()?'LOST straight away':'OK'));
+   if(again&&!again.isContextLost())again.getExtension('WEBGL_lose_context')?.loseContext();}
   log('');log('Finished.');
   mark('done');
 }

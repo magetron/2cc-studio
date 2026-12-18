@@ -10,6 +10,8 @@ try{
  const info=gl.getExtension('WEBGL_debug_renderer_info');
  glChip=gl.getParameter(info?info.UNMASKED_RENDERER_WEBGL:gl.RENDERER)||(gl.isContextLost()?'context already lost when the page opened':'');
 }catch{}
+if(gl?.isContextLost())throw Error('The browser started 3D graphics and stopped them at once, before the studio drew anything. '+
+ 'Close the browser fully (swipe it away in the app switcher) and open the page again. If it still fails, try Safari or restart the phone.');
 if(!gl)throw Error('This browser did not give the page 3D graphics (WebGL 2). If the page crashed earlier, close the browser completely, including from the recent apps list, and open the page again.');
 const {sin,cos,min,max,PI,hypot}=Math,clamp=(x,a,b)=>max(a,min(x,b));
 const choices=__CHOICES__;

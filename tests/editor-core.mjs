@@ -20,7 +20,7 @@ const setTimeout=()=>1,clearTimeout=()=>{};
 const requestAnimationFrame=()=>1,matchMedia=()=>({matches:false});
 class ResizeObserver{observe(){}}
 const glMock=new Proxy({
- getShaderParameter:()=>true,getProgramParameter:(_,arg)=>arg==='LINK_STATUS',
+ getShaderParameter:()=>true,getProgramParameter:(_,arg)=>arg==='LINK_STATUS',isContextLost:()=>false,
  checkFramebufferStatus:()=>'FRAMEBUFFER_COMPLETE',getParameter:()=>4096,
  measureText:t=>({width:t.length*8}),readPixels:(...args)=>args.at(-1)[3]=5
 },{get:(t,p)=>p in t?t[p]:/^[A-Z]/.test(p)?p:()=>({})});
