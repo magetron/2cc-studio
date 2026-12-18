@@ -1,6 +1,6 @@
 const view=$('view'),overlay=$('overlay'),ctx=overlay.getContext('2d'),mini=$('map').getContext('2d');
 const gl=view.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true});
-if(!gl)throw Error('WebGL 2 is unavailable. Open the file in Chrome or Edge with graphics acceleration enabled.');
+if(!gl)throw Error('This browser did not give the page 3D graphics (WebGL 2). If the page crashed earlier, close the browser completely, including from the recent apps list, and open the page again.');
 const {sin,cos,min,max,PI,hypot}=Math,clamp=(x,a,b)=>max(a,min(x,b));
 const choices=__CHOICES__;
 const schemes=[
@@ -58,25 +58,27 @@ let mode='orbit',yaw,pitch,centre,zoom,walkPos,walkIndex=0,activeFurniture=true,
     points=[],pointer,drag,frame=0,last=0,sceneReady=false,ratio=1,width=1,height=1,span=10,
     parts=[],materials=[],targets=[],keys=new Set();
 const pressed=(id,x)=>$(id).setAttribute('aria-pressed',String(x));
-function program(v,f){
+function program(v,f,name='HD'){
  const p=gl.createProgram();
  for(const [type,src] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){
   const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
-  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(name+(type===gl.VERTEX_SHADER?' vertex':' fragment')+' shader failed: '+
+    (gl.isContextLost()?'graphics context lost':gl.getShaderInfoLog(s)||'no details'));
   gl.attachShader(p,s);
  }
  gl.linkProgram(p);
- if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+ if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(name+' shader link failed: '+
+   (gl.isContextLost()?'graphics context lost':gl.getProgramInfoLog(p)||'no details'));
  const u={};
  for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){
   const k=gl.getActiveUniform(p,i).name;u[k]=gl.getUniformLocation(p,k);
  }
  return {p,u};
 }
-const mesh=program(meshVS,meshFS),post=program(postVS,postFS),fbo=gl.createFramebuffer();
+const mesh=program(meshVS,meshFS,'Main'),post=program(postVS,postFS,'Finishing'),fbo=gl.createFramebuffer();
 const byLayer={};
 // One VAO per shared primitive. The depth pass is reused while orbiting.
-const shadow=program(meshVS,shadowFS);
+const shadow=program(meshVS,shadowFS,'Shadow');
 function depthMap(size){
  const buffer=gl.createFramebuffer(),texture=gl.createTexture();
  gl.bindTexture(gl.TEXTURE_2D,texture);
@@ -209,8 +211,9 @@ function ensureStanding(){
 // Units 29-31 stay bound to them for every surface pass.
 const scanUnits={floorOak:29,pbr:30,pbrRough:31};
 // The model and textures arrive in a second script at the end of the page.
-let SCANS={},sceneBytes='',gardenJpeg='',surfacesJpeg='';
+var SCANS={},sceneBytes='',gardenJpeg='',surfacesJpeg='';
 function sceneData(d){
+ if(startError)return;
  sceneBytes=d.scene;gardenJpeg=d.garden;surfacesJpeg=d.surfaces;SCANS=d.scans;
  sceneArrived();
 }
@@ -274,11 +277,13 @@ async function loadScans(){
    gl.generateMipmap(target);
  };
  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+ // Half size on phones: a quarter of the graphics memory, and the screen is small.
+ const oak=phoneLayout()?1024:2048,cloth=oak/2;
  gl.activeTexture(gl.TEXTURE0+scanUnits.floorOak);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
- gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,2048,2048,0,gl.RGBA,gl.UNSIGNED_BYTE,pack(colours[0],2048));params(gl.TEXTURE_2D);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,oak,oak,0,gl.RGBA,gl.UNSIGNED_BYTE,pack(colours[0],oak));params(gl.TEXTURE_2D);
  gl.activeTexture(gl.TEXTURE0+scanUnits.pbr);gl.bindTexture(gl.TEXTURE_2D_ARRAY,gl.createTexture());
- gl.texStorage3D(gl.TEXTURE_2D_ARRAY,11,gl.RGBA8,1024,1024,4);
- colours.forEach((c,i)=>gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,1024,1024,1,gl.RGBA,gl.UNSIGNED_BYTE,pack(c,1024,heights[i-2])));
+ gl.texStorage3D(gl.TEXTURE_2D_ARRAY,Math.log2(cloth)+1,gl.RGBA8,cloth,cloth,4);
+ colours.forEach((c,i)=>gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,cloth,cloth,1,gl.RGBA,gl.UNSIGNED_BYTE,pack(c,cloth,heights[i-2])));
  params(gl.TEXTURE_2D_ARRAY);
  gl.activeTexture(gl.TEXTURE0+scanUnits.pbrRough);gl.bindTexture(gl.TEXTURE_2D_ARRAY,gl.createTexture());
  gl.texStorage3D(gl.TEXTURE_2D_ARRAY,10,gl.R8,512,512,4);

@@ -27,7 +27,7 @@ input[type=color]{width:29px;height:29px;border:0;background:none;padding:0}inpu
 .controls button{line-height:1;padding:10px;font-size:17px}.controls #fit{font-size:13px}
 #guide{position:absolute;left:22px;bottom:32px;font-size:13px;color:#4d544d;pointer-events:none;background:#faf9f5de;padding:7px 11px;border-radius:6px;max-width:calc(100% - 205px)}
 #stamp{position:absolute;left:25px;top:24px;pointer-events:none;padding:7px 12px;background:#faf9f5e8;border-radius:7px;letter-spacing:.2px}
-#msg{position:absolute;top:45%;left:15%;right:15%;background:var(--paper);padding:20px;text-align:center;border-radius:10px}
+#msg{position:absolute;top:45%;left:15%;right:15%;background:var(--paper);padding:20px;text-align:center;border-radius:10px;white-space:pre-line;overflow-wrap:anywhere;max-height:50%;overflow:auto;z-index:4}
 p{color:var(--quiet);font-size:12px;margin:10px 0 2px}.minor{color:var(--quiet);font-size:13px}
 #ruler{width:100%;border:1px solid var(--line);margin-top:13px}#map{width:110px;height:129px;right:18px;left:auto;top:18px;background:#fffffbea;border-radius:9px;pointer-events:none}
 [hidden]{display:none!important}
@@ -489,9 +489,19 @@ main:has(#ideasPane:not([hidden])) #guide{display:none}
 'use strict';
 const objects=__OBJECTS__,outline=__OUTLINE__;
 const $=id=>document.getElementById(id);
-// On a phone the panel covers the view, so it gives way to an error message.
+// Show the first error only: later ones are usually its consequences. Name the graphics
+// chip, since most start-up failures depend on it. On a phone the panel gives way to it.
+let startError=null;
 function fail(err){
- $('msg').hidden=false;$('msg').textContent=String(err.message||err);
+ console.error(err);
+ if(startError)return;
+ startError=String(err?.message||err);
+ let chip='';
+ try{
+   const c=$('view').getContext('webgl2'),info=c?.getExtension('WEBGL_debug_renderer_info');
+   chip=c?c.getParameter(info?info.UNMASKED_RENDERER_WEBGL:c.RENDERER):'WebGL 2 unavailable';
+ }catch{}
+ $('msg').hidden=false;$('msg').textContent=startError+(chip?'\nGraphics: '+chip:'');
  if(innerWidth<=800||matchMedia('(pointer:coarse)').matches)$('sidebar').hidden=true;
 }
 window.addEventListener('error',ev=>fail(ev.error||ev.message));

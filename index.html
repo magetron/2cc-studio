@@ -27,7 +27,7 @@ input[type=color]{width:29px;height:29px;border:0;background:none;padding:0}inpu
 .controls button{line-height:1;padding:10px;font-size:17px}.controls #fit{font-size:13px}
 #guide{position:absolute;left:22px;bottom:32px;font-size:13px;color:#4d544d;pointer-events:none;background:#faf9f5de;padding:7px 11px;border-radius:6px;max-width:calc(100% - 205px)}
 #stamp{position:absolute;left:25px;top:24px;pointer-events:none;padding:7px 12px;background:#faf9f5e8;border-radius:7px;letter-spacing:.2px}
-#msg{position:absolute;top:45%;left:15%;right:15%;background:var(--paper);padding:20px;text-align:center;border-radius:10px}
+#msg{position:absolute;top:45%;left:15%;right:15%;background:var(--paper);padding:20px;text-align:center;border-radius:10px;white-space:pre-line;overflow-wrap:anywhere;max-height:50%;overflow:auto;z-index:4}
 p{color:var(--quiet);font-size:12px;margin:10px 0 2px}.minor{color:var(--quiet);font-size:13px}
 #ruler{width:100%;border:1px solid var(--line);margin-top:13px}#map{width:110px;height:129px;right:18px;left:auto;top:18px;background:#fffffbea;border-radius:9px;pointer-events:none}
 [hidden]{display:none!important}
@@ -489,9 +489,19 @@ main:has(#ideasPane:not([hidden])) #guide{display:none}
 'use strict';
 const objects=[[-0.18,-0.1202,-0.1133,-0.0309,"walls"],[-0.1316,-0.1088,-0.0648,-0.0195,"walls"],[-0.0831,-0.0974,-0.0164,-0.0082,"walls"],[-0.0347,-0.086,0.032,0.0032,"walls"],[0.0137,-0.0747,0.0804,0.0146,"walls"],[0.0621,-0.0633,0.1289,0.026,"walls"],[0.1106,-0.0519,0.1773,0.0374,"walls"],[0.159,-0.0405,0.2257,0.0487,"walls"],[0.2074,-0.0291,0.2741,0.0601,"walls"],[0.2558,-0.0178,0.3226,0.0715,"walls"],[0.3043,-0.0064,0.371,0.0829,"walls"],[0.3527,0.005,0.4194,0.0943,"walls"],[0.4011,0.0164,0.4679,0.1056,"walls"],[0.4496,0.0278,0.5163,0.117,"walls"],[0.498,0.0391,0.5647,0.1284,"walls"],[0.5464,0.0505,0.6131,0.1398,"walls"],[0.5948,0.0619,0.6616,0.1512,"walls"],[0.6433,0.0733,0.71,0.1625,"walls"],[0.6917,0.0847,0.7584,0.1739,"walls"],[0.7401,0.096,0.8068,0.1853,"walls"],[0.7885,0.1074,0.8553,0.1967,"walls"],[0.837,0.1188,0.9037,0.2081,"walls"],[0.8854,0.1302,0.9521,0.2194,"walls"],[0.9338,0.1416,1.0005,0.2308,"walls"],[0.9822,0.1529,1.049,0.2422,"walls"],[1.0307,0.1643,1.0974,0.2536,"walls"],[1.0791,0.1757,1.1458,0.265,"walls"],[1.1275,0.1871,1.1943,0.2763,"walls"],[1.176,0.1985,1.2427,0.2877,"walls"],[1.2244,0.2099,1.2911,0.2991,"walls"],[1.2728,0.2212,1.3395,0.3105,"walls"],[1.3212,0.2326,1.388,0.3219,"walls"],[1.3697,0.244,1.4364,0.3333,"walls"],[1.4181,0.2554,1.4848,0.3446,"walls"],[1.4665,0.2668,1.5332,0.356,"walls"],[1.5149,0.2781,1.5817,0.3674,"walls"],[1.5634,0.2895,1.6301,0.3788,"walls"],[1.6118,0.3009,1.6785,0.3902,"walls"],[1.6602,0.3123,1.727,0.4015,"walls"],[1.7087,0.3237,1.7754,0.4129,"walls"],[1.7571,0.335,1.8238,0.4243,"walls"],[1.8055,0.3464,1.8722,0.4357,"walls"],[1.8539,0.3578,1.9207,0.4471,"walls"],[1.9024,0.3692,1.9691,0.4584,"walls"],[1.9508,0.3806,2.0175,0.4698,"walls"],[1.9992,0.3919,2.0659,0.4812,"walls"],[2.0476,0.4033,2.1144,0.4926,"walls"],[2.0961,0.4147,2.1628,0.504,"walls"],[2.1445,0.4261,2.2112,0.5153,"walls"],[2.1929,0.4375,2.2596,0.5267,"walls"],[2.2413,0.4488,2.3081,0.5381,"walls"],[2.2898,0.4602,2.3565,0.5495,"walls"],[2.3382,0.4716,2.4049,0.5609,"walls"],[2.3866,0.483,2.4534,0.5722,"walls"],[2.4351,0.4944,2.5018,0.5836,"walls"],[2.4835,0.5057,2.5502,0.595,"walls"],[2.5319,0.5171,2.5986,0.6064,"walls"],[2.5803,0.5285,2.6471,0.6178,"walls"],[2.6288,0.5399,2.6955,0.6291,"walls"],[2.6772,0.5513,2.7439,0.6405,"walls"],[2.7256,0.5626,2.7923,0.6519,"walls"],[2.774,0.574,2.8408,0.6633,"walls"],[2.8225,0.5854,2.8892,0.6747,"walls"],[2.8709,0.5968,2.9376,0.686,"walls"],[2.9193,0.6082,2.9861,0.6974,"walls"],[2.9678,0.6195,3.0345,0.7088,"walls"],[3.0162,0.6309,3.0829,0.7202,"walls"],[3.0646,0.6423,3.1313,0.7316,"walls"],[3.113,0.6537,3.1798,0.7429,"walls"],[3.1615,0.6651,3.2282,0.7543,"walls"],[3.2099,0.6764,3.2766,0.7657,"walls"],[3.2583,0.6878,3.325,0.7771,"walls"],[3.3067,0.6992,3.3735,0.7885,"walls"],[3.3552,0.7106,3.4219,0.7998,"walls"],[3.4036,0.722,3.4703,0.8112,"walls"],[3.452,0.7333,3.5188,0.8226,"walls"],[3.5004,0.7447,3.5672,0.834,"walls"],[3.5489,0.7561,3.6156,0.8454,"walls"],[3.5973,0.7675,3.664,0.8567,"walls"],[3.6457,0.7789,3.7125,0.8681,"walls"],[3.6942,0.7902,3.7609,0.8795,"walls"],[3.7426,0.8016,3.8093,0.8909,"walls"],[3.791,0.813,3.8577,0.9023,"walls"],[3.8394,0.8244,3.9062,0.9136,"walls"],[3.8879,0.8358,3.9546,0.925,"walls"],[3.9363,0.8472,4.003,0.9364,"walls"],[3.9847,0.8585,4.0514,0.9478,"walls"],[4.0331,0.8699,4.0999,0.9592,"walls"],[4.0816,0.8813,4.1483,0.9705,"walls"],[4.13,0.8927,4.1966,0.9819,"walls"],[4.1783,0.904,4.245,0.9933,"walls"],[4.2267,0.9154,4.2933,1.0046,"walls"],[4.275,0.9267,4.3416,1.016,"walls"],[4.3233,0.9381,4.39,1.0273,"walls"],[4.3717,0.9495,4.4383,1.0387,"walls"],[4.42,0.9608,4.4866,1.0501,"walls"],[4.4683,0.9722,4.535,1.0614,"walls"],[4.5167,0.9835,4.5833,1.0728,"walls"],[4.565,0.9949,4.6316,1.0841,"walls"],[4.6133,1.0063,4.68,1.0955,"walls"],[4.6617,1.0176,4.7283,1.1068,"walls"],[4.71,1.029,4.7766,1.1182,"walls"],[4.7583,1.0403,4.825,1.1296,"walls"],[4.8067,1.0517,4.8733,1.1409,"walls"],[4.855,1.063,4.9216,1.1523,"walls"],[4.9033,1.0744,4.97,1.1636,"walls"],[4.9517,1.0858,5.0183,1.175,"walls"],[5.0,1.0971,5.0666,1.1864,"walls"],[5.0483,1.1085,5.115,1.1977,"walls"],[5.0967,1.1198,5.1633,1.2091,"walls"],[5.145,1.1312,5.2116,1.2204,"walls"],[5.1933,1.1426,5.26,1.2318,"walls"],[5.2417,1.1539,5.3083,1.2431,"walls"],[5.29,1.1653,5.3566,1.2545,"walls"],[5.3383,1.1766,5.405,1.2659,"walls"],[5.3867,1.188,5.4533,1.2772,"walls"],[5.435,1.1993,5.5016,1.2886,"walls"],[5.4833,1.2107,5.55,1.2999,"walls"],[5.5317,1.2221,5.5983,1.3113,"walls"],[5.58,1.2334,5.6466,1.3227,"walls"],[5.6283,1.2448,5.695,1.334,"walls"],[5.6767,1.2561,5.7433,1.3454,"walls"],[5.725,1.2675,5.7916,1.3567,"walls"],[5.7733,1.2789,5.84,1.3681,"walls"],[5.8217,1.2902,5.8883,1.3794,"walls"],[5.87,1.3016,5.9369,1.3909,"walls"],[5.9186,1.313,5.9854,1.4023,"walls"],[5.9671,1.3244,6.034,1.4137,"walls"],[6.0157,1.3358,6.0826,1.4251,"walls"],[6.0643,1.3472,6.1312,1.4365,"walls"],[6.1129,1.3586,6.1797,1.4479,"walls"],[6.1614,1.3701,6.2283,1.4593,"walls"],[6.21,1.3815,6.2769,1.4708,"walls"],[6.2586,1.3929,6.3254,1.4822,"walls"],[6.3071,1.4043,6.374,1.4936,"walls"],[6.3557,1.4157,6.4226,1.505,"walls"],[6.4043,1.4271,6.4712,1.5164,"walls"],[6.4529,1.4385,6.5197,1.5278,"walls"],[6.5014,1.45,6.5683,1.5392,"walls"],[6.55,1.4614,6.6169,1.5507,"walls"],[6.5986,1.4728,6.6654,1.5621,"walls"],[6.6471,1.4842,6.714,1.5735,"walls"],[6.6957,1.4956,6.7626,1.5849,"walls"],[6.7443,1.507,6.8112,1.5963,"walls"],[6.7929,1.5184,6.8597,1.6077,"walls"],[6.8414,1.5299,6.9083,1.6191,"walls"],[6.89,1.5413,6.9569,1.6306,"walls"],[6.9386,1.5527,7.0054,1.642,"walls"],[6.9871,1.5641,7.054,1.6534,"walls"],[7.0357,1.5755,7.1026,1.6648,"walls"],[7.0843,1.5869,7.1512,1.6762,"walls"],[7.1329,1.5983,7.1997,1.6876,"walls"],[7.1814,1.6098,7.2483,1.699,"walls"],[7.23,1.6212,7.2969,1.7105,"walls"],[7.2786,1.6326,7.3454,1.7219,"walls"],[7.3271,1.644,7.394,1.7333,"walls"],[7.3757,1.6554,7.4426,1.7447,"walls"],[7.4243,1.6668,7.4912,1.7561,"walls"],[7.4729,1.6782,7.5397,1.7675,"walls"],[7.5214,1.6897,7.5883,1.7789,"walls"],[7.57,1.7011,7.6369,1.7904,"walls"],[7.6186,1.7125,7.6854,1.8018,"walls"],[7.6671,1.7239,7.734,1.8132,"walls"],[7.7157,1.7353,7.7826,1.8246,"walls"],[7.7643,1.7467,7.8312,1.836,"walls"],[7.8129,1.7581,7.8797,1.8474,"walls"],[7.8614,1.7696,7.9283,1.8588,"walls"],[7.91,1.781,7.9769,1.8703,"walls"],[7.9586,1.7924,8.0254,1.8817,"walls"],[8.0071,1.8038,8.074,1.8931,"walls"],[8.0557,1.8152,8.1226,1.9045,"walls"],[8.1043,1.8266,8.1712,1.9159,"walls"],[8.1529,1.838,8.2197,1.9273,"walls"],[8.2014,1.8495,8.2683,1.9387,"walls"],[-0.2,8.41,0.0,9.36,"walls"],[-0.2,6.92,0.0,8.41,"walls"],[-0.2,5.04,0.0,6.92,"walls"],[-0.2,2.47,0.0,5.04,"walls"],[-0.2,-0.04,0.0,2.47,"walls"],[0.0,9.16,4.46,9.36,"walls"],[4.46,8.1,4.66,9.36,"walls"],[4.46,8.1,6.85,8.3,"walls"],[6.65,3.18,6.85,6.375,"walls"],[6.65,7.13,6.85,8.1,"walls"],[6.65,3.18,8.28,3.38,"walls"],[8.08,1.89,8.28,3.18,"walls"],[3.48,0.808,3.63,6.13,"walls"],[0.0,6.13,2.56,6.28,"walls"],[3.31,6.13,3.78,6.28,"walls"],[4.52,6.13,6.65,6.28,"walls"],[6.65,1.55,6.8,2.04,"walls"],[6.65,2.75,6.8,3.18,"walls"],[2.44,6.28,2.59,6.34,"walls"],[2.44,7.06,2.59,9.16,"walls"],[2.59,7.19,3.59,7.34,"walls"],[4.32,7.19,4.46,7.34,"walls"],[4.31,7.34,4.46,9.16,"walls"],[6.65,6.375,6.84,7.13,"doors"],[3.336,5.44,3.374,6.17,"doors"],[3.721,5.445,3.759,6.16,"doors"],[1.79,6.296,2.48,6.334,"doors"],[4.266,7.255,4.304,7.955,"doors"],[6.02,1.991,6.7,2.029,"doors"],[-0.0,2.78,0.12,4.76,"fixed"],[4.459,1.0543,5.6936,1.4548,"fixed"],[4.49,6.0,4.69,6.12,"fixed"],[4.697,5.508,6.645,6.125,"fit:wardrobe:listed"],[4.475,7.19,6.645,8.095,"fit:hallstore:listed"],[0.005,8.555,0.6,9.155,"fit:officestore:listed"],[7.68,2.0,8.07,3.16,"fit:walkin:listed"],[0.0,0.12,0.61,2.4,"fixed"],[0.5075,0.151,0.8469,0.7734,"fixed"],[0.712,0.199,1.0514,0.8214,"fixed"],[0.9164,0.2471,1.2558,0.8695,"fixed"],[1.1208,0.2951,1.4602,0.9175,"fixed"],[1.3252,0.3432,1.6647,0.9655,"fixed"],[1.5297,0.3912,1.8691,1.0136,"fixed"],[1.7341,0.4392,2.0735,1.0616,"fixed"],[1.9385,0.4873,2.2779,1.1097,"fixed"],[2.1435,0.5559,2.4247,1.1637,"tall"],[2.29,0.5904,2.5713,1.1982,"tall"],[2.4365,0.6248,2.7178,1.2326,"tall"],[2.583,0.6592,2.8643,1.267,"tall"],[2.7276,0.6932,3.0088,1.301,"tall"],[2.8741,0.7276,3.1553,1.3354,"tall"],[3.0206,0.7621,3.3019,1.3699,"tall"],[3.1671,0.7965,3.4484,1.4043,"tall"],[0.47,2.91,2.35,3.81,"seat:0"],[0.635,2.91,2.185,3.75,"seat:1"],[0.34,2.91,2.48,3.83,"seat:2"],[0.41,2.91,2.41,3.77,"seat:3"],[0.43,2.91,1.23,3.71,"seat:4"],[1.53,2.91,2.33,3.71,"seat:4"],[0.37,2.91,2.45,3.81,"seat:5"],[0.37,3.81,1.07,4.3,"seat:5"],[0.47,2.91,2.35,3.81,"seat:6"],[0.605,2.41,2.085,2.87,"dine:0"],[0.705,2.0,1.025,2.32,"dine:0"],[1.185,2.0,1.505,2.32,"dine:0"],[1.665,2.0,1.985,2.32,"dine:0"],[1.01,1.82,1.89,2.7,"dine:1"],[0.705,2.06,1.085,2.46,"dine:1"],[1.815,2.06,2.195,2.46,"dine:1"],[1.09,1.9,1.81,2.62,"dine:2"],[0.76,2.06,1.14,2.46,"dine:2"],[1.76,2.06,2.14,2.46,"dine:2"],[0.95,1.97,1.95,2.55,"dine:3"],[0.639,2.06,1.019,2.46,"dine:3"],[1.881,2.06,2.261,2.46,"dine:3"],[0.98,4.3,1.94,4.8,"table:0"],[1.14,4.23,1.78,4.87,"table:1"],[1.16,4.29,1.68,4.81,"table:2"],[1.606,4.23,1.986,4.61,"table:2"],[1.07,4.31,1.85,4.79,"table:3"],[0.5,5.75,2.26,6.11,"media:0"],[0.62,5.73,2.14,6.11,"media:1"],[0.555,5.86,2.205,6.11,"media:2"],[0.037,5.62,0.438,6.08,"fit:shelves:listed"],[0.095,5.08,0.462,5.476,"fit:plantstand:listed"],[0.158,4.092,0.392,5.01,"fit:plantstand:listed"],[0.095,3.99,0.462,4.386,"fit:plantstand:window"],[0.158,3.002,0.392,3.92,"fit:plantstand:window"],[4.525,2.823,6.622,4.389,"bed:0"],[4.625,2.823,6.622,4.239,"bed:1"],[4.525,2.823,6.622,4.389,"bed:2"],[4.525,2.823,6.622,4.689,"bed:3"],[6.242,4.448,6.614,4.83,"bedside:0"],[0.745,8.494,2.325,9.134,"work:0"],[1.244,7.904,1.818,8.42,"studyChair:0"],[0.037,6.36,0.74,7.652,"studyBench:0"],[0.96,8.614,2.11,9.134,"work:1"],[1.244,7.944,1.818,8.46,"studyChair:1"],[0.639,8.434,2.389,9.134,"work:2"],[0.648,7.14,1.548,9.136,"work:3"],[0.648,7.14,1.998,9.136,"work:4"],[2.604,7.4545,3.098,8.0775,"bath:basin:oak"],[2.604,7.4555,3.094,8.0765,"bath:basin:white"],[2.604,7.516,2.954,8.016,"bath:basin:compact"],[2.604,7.376,3.044,8.156,"bath:basin:wide"],[2.604,8.243,2.7165,9.143,"bath:screen:arc"],[2.7165,8.243,2.829,9.143,"bath:screen:arc"],[2.829,8.243,2.9415,9.143,"bath:screen:arc"],[2.9415,8.2431,3.054,9.143,"bath:screen:arc"],[3.054,8.2596,3.1665,9.143,"bath:screen:arc"],[3.1665,8.3076,3.279,9.143,"bath:screen:arc"],[3.279,8.4016,3.3915,9.143,"bath:screen:arc"],[3.3915,8.703,3.504,9.143,"bath:screen:arc"],[2.604,8.243,3.504,9.143,"bath:screen:square"],[2.604,8.343,3.404,9.143,"bath:screen:small"],[3.474,8.413,3.504,9.143,"bath:screen:open"],[2.604,8.303,3.444,9.143,"bath:screen:oppejen"],[3.72,8.481,4.108,9.143,"bath:wc:hung"],[3.582,8.986,4.246,9.143,"bath:wc:hung"],[3.72,8.463,4.108,9.143,"bath:wc:floor"],[0.016,5.697,0.406,6.112,"fit:shelves:kallax"],[0.016,5.612,0.266,6.112,"fit:shelves:baggebo"],[0.016,5.512,0.266,6.112,"fit:shelves:baggebo-metal"],[0.165,5.1,0.425,5.46,"fit:plantstand:satsumas"],[0.02,5.055,0.47,5.505,"fit:plantstand:olivblad"],[4.921,5.525,6.421,6.125,"fit:wardrobe:pax-forsand"],[4.921,5.525,6.421,6.125,"fit:wardrobe:pax-bergsbo"],[5.086,5.625,6.256,6.125,"fit:wardrobe:brimnes"],[5.086,5.575,6.256,6.125,"fit:wardrobe:kleppstad"],[7.67,2.27,8.07,2.89,"fit:walkin:boaxel-white"],[7.67,2.27,8.07,2.89,"fit:walkin:boaxel-oak"]],outline=[[0, 0], [8.08, 1.8987999999999998], [8.08, 3.18], [6.65, 3.18], [6.65, 8.1], [4.46, 8.1], [4.46, 9.16], [0, 9.16]];
 const $=id=>document.getElementById(id);
-// On a phone the panel covers the view, so it gives way to an error message.
+// Show the first error only: later ones are usually its consequences. Name the graphics
+// chip, since most start-up failures depend on it. On a phone the panel gives way to it.
+let startError=null;
 function fail(err){
- $('msg').hidden=false;$('msg').textContent=String(err.message||err);
+ console.error(err);
+ if(startError)return;
+ startError=String(err?.message||err);
+ let chip='';
+ try{
+   const c=$('view').getContext('webgl2'),info=c?.getExtension('WEBGL_debug_renderer_info');
+   chip=c?c.getParameter(info?info.UNMASKED_RENDERER_WEBGL:c.RENDERER):'WebGL 2 unavailable';
+ }catch{}
+ $('msg').hidden=false;$('msg').textContent=startError+(chip?'\nGraphics: '+chip:'');
  if(innerWidth<=800||matchMedia('(pointer:coarse)').matches)$('sidebar').hidden=true;
 }
 window.addEventListener('error',ev=>fail(ev.error||ev.message));
@@ -1433,7 +1443,7 @@ function pose(it){
 
 const view=$('view'),overlay=$('overlay'),ctx=overlay.getContext('2d'),mini=$('map').getContext('2d');
 const gl=view.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true});
-if(!gl)throw Error('WebGL 2 is unavailable. Open the file in Chrome or Edge with graphics acceleration enabled.');
+if(!gl)throw Error('This browser did not give the page 3D graphics (WebGL 2). If the page crashed earlier, close the browser completely, including from the recent apps list, and open the page again.');
 const {sin,cos,min,max,PI,hypot}=Math,clamp=(x,a,b)=>max(a,min(x,b));
 const choices={"seat": {"title": "Seating", "items": ["Grey two-seat \u00b7 188 \u00d7 90", "Oat loveseat \u00b7 155 \u00d7 84", "Olive three-seat \u00b7 214 \u00d7 92", "Ink sofa \u00b7 200 \u00d7 86", "Clay lounge chairs \u00b7 80 \u00d7 80 each", "Chaise sofa \u00b7 208 \u00d7 140", "Grey two-seat uncovered \u00b7 188 \u00d7 90"]}, "dine": {"title": "Dining", "items": ["Breakfast bar \u00b7 148 \u00d7 46", "Oak round \u00b7 \u00d8 88", "Bistro pair \u00b7 \u00d8 72", "Drop-leaf \u00b7 100 \u00d7 58"]}, "table": {"title": "Coffee table", "items": ["Stone & steel \u00b7 96 \u00d7 50", "Low oak \u00b7 \u00d8 68", "Nesting pair \u00b7 \u00d8 52 / 38", "Soft ottoman \u00b7 78 \u00d7 48"]}, "rug": {"title": "Living rug", "items": ["Patterned \u00b7 170 \u00d7 210", "Wool \u00b7 200 \u00d7 240", "Olive \u00b7 150 \u00d7 200"]}, "media": {"title": "Media unit", "items": ["White console \u00b7 176 \u00d7 36", "Low oak \u00b7 152 \u00d7 38", "Floating shelf \u00b7 165 \u00d7 25"]}, "bed": {"title": "Main bed", "items": ["Sage king \u00b7 150 \u00d7 200", "Linen double \u00b7 135 \u00d7 190", "Oak king \u00b7 150 \u00d7 200", "Large king \u00b7 180 \u00d7 200"]}, "bedside": {"title": "Bedside table", "items": ["Black bedside \u00b7 38 \u00d7 38"]}, "work": {"title": "Office / guest room", "items": ["Oak desk \u00b7 158 \u00d7 64", "Writing desk \u00b7 115 \u00d7 52", "Wide desk \u00b7 175 \u00d7 70", "Guest single \u00b7 90 \u00d7 190", "Guest double \u00b7 135 \u00d7 190"]}, "studyChair": {"title": "Study chair", "items": ["Graphite swivel chair", "Black swivel chair"]}, "studyRug": {"title": "Study rug", "items": ["Diamond weave \u00b7 147 \u00d7 182", "Neutral wool \u00b7 147 \u00d7 182"]}, "studyBench": {"title": "Window seat", "items": ["Upholstered daybed \u00b7 70 \u00d7 129"]}};
 const schemes=[
@@ -1491,25 +1501,27 @@ let mode='orbit',yaw,pitch,centre,zoom,walkPos,walkIndex=0,activeFurniture=true,
     points=[],pointer,drag,frame=0,last=0,sceneReady=false,ratio=1,width=1,height=1,span=10,
     parts=[],materials=[],targets=[],keys=new Set();
 const pressed=(id,x)=>$(id).setAttribute('aria-pressed',String(x));
-function program(v,f){
+function program(v,f,name='HD'){
  const p=gl.createProgram();
  for(const [type,src] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){
   const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
-  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(name+(type===gl.VERTEX_SHADER?' vertex':' fragment')+' shader failed: '+
+    (gl.isContextLost()?'graphics context lost':gl.getShaderInfoLog(s)||'no details'));
   gl.attachShader(p,s);
  }
  gl.linkProgram(p);
- if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+ if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(name+' shader link failed: '+
+   (gl.isContextLost()?'graphics context lost':gl.getProgramInfoLog(p)||'no details'));
  const u={};
  for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){
   const k=gl.getActiveUniform(p,i).name;u[k]=gl.getUniformLocation(p,k);
  }
  return {p,u};
 }
-const mesh=program(meshVS,meshFS),post=program(postVS,postFS),fbo=gl.createFramebuffer();
+const mesh=program(meshVS,meshFS,'Main'),post=program(postVS,postFS,'Finishing'),fbo=gl.createFramebuffer();
 const byLayer={};
 // One VAO per shared primitive. The depth pass is reused while orbiting.
-const shadow=program(meshVS,shadowFS);
+const shadow=program(meshVS,shadowFS,'Shadow');
 function depthMap(size){
  const buffer=gl.createFramebuffer(),texture=gl.createTexture();
  gl.bindTexture(gl.TEXTURE_2D,texture);
@@ -1642,8 +1654,9 @@ function ensureStanding(){
 // Units 29-31 stay bound to them for every surface pass.
 const scanUnits={floorOak:29,pbr:30,pbrRough:31};
 // The model and textures arrive in a second script at the end of the page.
-let SCANS={},sceneBytes='',gardenJpeg='',surfacesJpeg='';
+var SCANS={},sceneBytes='',gardenJpeg='',surfacesJpeg='';
 function sceneData(d){
+ if(startError)return;
  sceneBytes=d.scene;gardenJpeg=d.garden;surfacesJpeg=d.surfaces;SCANS=d.scans;
  sceneArrived();
 }
@@ -1707,11 +1720,13 @@ async function loadScans(){
    gl.generateMipmap(target);
  };
  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+ // Half size on phones: a quarter of the graphics memory, and the screen is small.
+ const oak=phoneLayout()?1024:2048,cloth=oak/2;
  gl.activeTexture(gl.TEXTURE0+scanUnits.floorOak);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
- gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,2048,2048,0,gl.RGBA,gl.UNSIGNED_BYTE,pack(colours[0],2048));params(gl.TEXTURE_2D);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,oak,oak,0,gl.RGBA,gl.UNSIGNED_BYTE,pack(colours[0],oak));params(gl.TEXTURE_2D);
  gl.activeTexture(gl.TEXTURE0+scanUnits.pbr);gl.bindTexture(gl.TEXTURE_2D_ARRAY,gl.createTexture());
- gl.texStorage3D(gl.TEXTURE_2D_ARRAY,11,gl.RGBA8,1024,1024,4);
- colours.forEach((c,i)=>gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,1024,1024,1,gl.RGBA,gl.UNSIGNED_BYTE,pack(c,1024,heights[i-2])));
+ gl.texStorage3D(gl.TEXTURE_2D_ARRAY,Math.log2(cloth)+1,gl.RGBA8,cloth,cloth,4);
+ colours.forEach((c,i)=>gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,cloth,cloth,1,gl.RGBA,gl.UNSIGNED_BYTE,pack(c,cloth,heights[i-2])));
  params(gl.TEXTURE_2D_ARRAY);
  gl.activeTexture(gl.TEXTURE0+scanUnits.pbrRough);gl.bindTexture(gl.TEXTURE_2D_ARRAY,gl.createTexture());
  gl.texStorage3D(gl.TEXTURE_2D_ARRAY,10,gl.R8,512,512,4);
