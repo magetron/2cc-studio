@@ -89,6 +89,13 @@ assert not re.search(r'<(?:script|img)\s[^>]*src="https?:',html)
 garden = data_field('garden')
 assert base64.b64decode(garden,validate=True)==(root/'src/garden.jpg').read_bytes()
 atlas = data_field('surfaces')
+# The baked light grids: header, then visibility and four lighting setups as half floats.
+grid = gzip.decompress(base64.b64decode(data_field('grid')))
+head = struct.unpack_from('<I',grid)[0]
+grid_meta = json.loads(grid[4:4+head])
+cells = grid_meta['n'][0]*grid_meta['n'][1]*grid_meta['n'][2]
+assert grid_meta['n']==[41,12,46] and len(grid_meta['setups'])==4, grid_meta
+assert len(grid)-4-head == 2*(cells*8+len(grid_meta['setups'])*cells*13), 'light grid size'
 assert base64.b64decode(atlas,validate=True)==(root/'src/surfaces.jpg').read_bytes()
 for model in (scene,export):
     pane = next(m for m in model['materials'] if m['name']=='Oven window')

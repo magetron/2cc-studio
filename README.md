@@ -77,3 +77,5 @@ python tests/verify.py
 ```
 
 The editor tests run with `node tests/editor.mjs`, or without Node by serving the folder (`python -m http.server`) and opening `/tests/editor.html`.
+
+Phones and iPads do not run the path tracer. They light the views from grids baked on a desktop and stored in `src/lightgrid.bin`. After changing the model, the default layout or the lighting, bake them again: run `python tools/receive_grid.py`, open the built page in a desktop browser, paste `tools/bake-grid.js` into the console, run `await bakeGrids()`, then build again.

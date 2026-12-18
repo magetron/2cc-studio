@@ -1004,32 +1004,84 @@ function ptShowBake(light){
  for(let i=0;i<nx*ny*nz;i++)if(!reach[i])vis[i*4+2]=0;
  gl.activeTexture(gl.TEXTURE0+PTU.vis1);gl.bindTexture(gl.TEXTURE_2D,pt.show[4]);
  gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,W,H,gl.RGBA,gl.FLOAT,vis);gl.activeTexture(gl.TEXTURE0);
- // The HD meter averages log brightness and colour per pixel; here per probe.
+ const RGB=[R,G,B];
+ pt.raster={key:ptLightKey(light),...ptMeter((k,c)=>k<3?RGB[k][c*4]:k===3?vis[c*4+2]:sun[c*4],light,eye)};
+ pt.shownKey=pt.bakeKey;
+}
+// Exposure and white balance for the views, from the probes within 2.4 m of the eye.
+// The HD meter averages log brightness and colour per pixel; here per probe.
+// get(k,probe): k 0-2 the red, green and blue grid term, 3 inside the flat, 4 sun seen.
+function ptMeter(get,light,eye){
+ const [nx,ny,nz]=PTG.n,lum=c=>.2126*c[0]+.7152*c[1]+.0722*c[2];
  let logs=0,count=0;const mean=[0,0,0];
- for(let z=0;z<PTG.n[2];z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
-   const i=(x+(y+ny*z)*nx)*4,px=(x+.5)*PTG.step[0],py=(y+.5)*PTG.step[1],pz=(z+.5)*PTG.step[2];
-   if(vis[i+2]<.5||py<.3||py>2.1||hypot(px-eye[0],pz-eye[2])>2.4)continue;
+ for(let z=0;z<nz;z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
+   const c=x+(y+ny*z)*nx,px=(x+.5)*PTG.step[0],py=(y+.5)*PTG.step[1],pz=(z+.5)*PTG.step[2];
+   if(get(3,c)<.5||py<.3||py>2.1||hypot(px-eye[0],pz-eye[2])>2.4)continue;
    // Average irradiance over all facings: the grid term, and a quarter of the sun it sees.
-   const E=[R[i],G[i],B[i]].map((m,c)=>PI*m+.25*light.sunLight[c]*sun[i]);
+   const s=get(4,c),E=[0,1,2].map(k=>PI*get(k,c)+.25*light.sunLight[k]*s);
    const l=max(1e-5,lum(E));
-   logs+=Math.log(.45*l/PI);E.forEach((v,c)=>mean[c]+=.7*v/l+.3);count++;
+   logs+=Math.log(.45*l/PI);E.forEach((v,k)=>mean[k]+=.7*v/l+.3);count++;
  }
  const W0=max(1e-5,lum(mean)),wb=mean.map(v=>1+light.neutral*(W0/max(v,1e-5)-1)),wl=lum(wb);
- pt.raster={key:ptLightKey(light),exposure:count?light.key/Math.exp(logs/count):1,balance:wb.map((v,c)=>v/wl*light.balance[c]),sun:light.sunLight};
- pt.shownKey=pt.bakeKey;
+ return {exposure:count?light.key/Math.exp(logs/count):1,balance:wb.map((v,k)=>v/wl*light.balance[k]),sun:light.sunLight};
+}
+// Light grids baked on a desktop for the default layout (tools/bake-grid.js): phones and
+// iPads light the views from these instead of baking, and a desktop uses them until its
+// own bake is ready. One grid per lighting; sunlight has one per window the sun comes in by.
+let bakedGrid=null;
+const halfFloat=h=>{const e=h>>10&31,m=h&1023,s=h>>15?-1:1;return e?e===31?(m?NaN:s*Infinity):s*2**(e-15)*(1+m/1024):s*m*5.960464477539063e-8};
+async function loadBakedGrid(b64){
+ if(!b64)return;
+ const zipped=Uint8Array.from(atob(b64),x=>x.charCodeAt(0));
+ const bytes=new Uint8Array(await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+ const n=new DataView(bytes.buffer,bytes.byteOffset,4).getUint32(0,true),meta=JSON.parse(new TextDecoder().decode(bytes.subarray(4,4+n)));
+ if(meta.n.join()!==PTG.n.join())throw Error('grid size differs');
+ const planes=bytes.subarray(4+n),count=planes.length/2,u=new Uint16Array(count);
+ for(let i=0;i<count;i++)u[i]=planes[i]|planes[count+i]<<8;
+ const cells=PTG.n[0]*PTG.n[1]*PTG.n[2],W=PTG.n[0],H=PTG.n[1]*PTG.n[2];
+ let at=0;const take=k=>u.subarray(at,at+=k);
+ const grid={vis0:take(cells*4),vis:take(cells*4),setups:meta.setups.map(s=>({...s,R:take(cells*4),G:take(cells*4),B:take(cells*4),sun:take(cells)})),current:-1};
+ if(at!==count)throw Error('grid data size differs');
+ grid.tex=[0,1,2,3,4].map(()=>{
+   const t=ptTexture(PTU.probeR,gl.RGBA16F,W,H);return t;
+ });
+ const upload=(t,data)=>{gl.activeTexture(gl.TEXTURE0+PTU.probeR);gl.bindTexture(gl.TEXTURE_2D,t);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,W,H,gl.RGBA,gl.HALF_FLOAT,data)};
+ upload(grid.tex[3],grid.vis0);upload(grid.tex[4],grid.vis);
+ grid.upload=upload;gl.activeTexture(gl.TEXTURE0);
+ bakedGrid=grid;
+}
+function bakedRaster(){
+ const g=bakedGrid;if(!g)return null;
+ const eye=ptEye(),choice=$('lighting').selectedIndex,bed=eye[0]>3.55&&eye[2]<6.21;
+ const s=g.setups.findIndex(x=>x.choice===choice&&(choice!==0||x.bed===bed));
+ if(s<0)return null;
+ const S=g.setups[s],RGB=[S.R,S.G,S.B];
+ if(g.current!==s){RGB.forEach((d,k)=>g.upload(g.tex[k],d));gl.activeTexture(gl.TEXTURE0);g.current=s;g.meterKey=null}
+ // Meter at the centre of the room the eye is in, so walking keeps one exposure per room.
+ const r=walkRooms[roomName(eye[0],eye[2])],spot=r!=null?[rooms[r][2],1.6,rooms[r][3]]:eye,key=s+'|'+spot.join();
+ if(g.meterKey!==key){
+   g.meterKey=key;
+   g.raster=ptMeter((k,c)=>halfFloat(k<3?RGB[k][c*4]:k===3?g.vis[c*4+2]:S.sun[c]),ptLighting(spot),spot);
+ }
+ return {tex:g.tex,raster:g.raster};
 }
 // The views: grid, exposure and white balance, when a grid for this lighting is ready.
 function ptRasterLight(u,plan){
- const light=pt.raster&&!plan&&pt.ok?ptLighting(ptEye()):null,on=!!light&&ptLightKey(light)===pt.raster.key;
  const units=[['probeR',PTU.probeR],['probeG',PTU.probeG],['probeB',PTU.probeB],['probeVis0',PTU.vis0],['probeVis1',PTU.vis1]];
  // Point the grid samplers at their own units even when unused: left on unit 0 they
  // would share it with a sampler of another type, and WebGL would refuse to draw.
  units.forEach(([k,unit])=>gl.uniform1i(u[k],unit));
- gl.uniform1i(u.probeLight,on);
- if(!on)return false;
- units.forEach(([,unit],i)=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,pt.show[i])});
+ // This device's own bake for the current lighting, otherwise the baked-in grid.
+ let src=null;
+ if(!plan){
+   if(pt.raster&&pt.ok&&ptLightKey(ptLighting(ptEye()))===pt.raster.key)src={tex:pt.show,raster:pt.raster};
+   else src=bakedRaster();
+ }
+ gl.uniform1i(u.probeLight,!!src);
+ if(!src)return false;
+ units.forEach(([,unit],i)=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,src.tex[i])});
  gl.uniform3fv(u.gridLo,PTG.lo);gl.uniform3fv(u.gridStep,PTG.step);gl.uniform3iv(u.gridN,PTG.n);
- gl.uniform3fv(u.sunColour,pt.raster.sun);gl.uniform1f(u.rasterExposure,pt.raster.exposure);gl.uniform3fv(u.rasterBalance,pt.raster.balance);
+ gl.uniform3fv(u.sunColour,src.raster.sun);gl.uniform1f(u.rasterExposure,src.raster.exposure);gl.uniform3fv(u.rasterBalance,src.raster.balance);
  gl.activeTexture(gl.TEXTURE0);
  return true;
 }
@@ -1095,7 +1147,7 @@ function ptLighting(eye){
  const bed=eye[0]>3.55&&eye[2]<6.21,slope=bed?[.33,2.14]:[2.55,-.656];
  const l=hypot(slope[0],1,slope[1]);
  const lamps=[];
- for(const f of pt.lamps){
+ for(const f of pt.lamps||[]){
    const c=f.category,centre=f.lo.map((v,i)=>(v+f.hi[i])/2),size=f.lo.map((v,i)=>max(.02,f.hi[i]-v));
    const sconce=/sconce|wall light/i.test(c)||centre[1]<1.9;
    const watts=c==='upper'?.014:centre[1]<1?.008:sconce?(soft?.063:.014):soft?.30:.05;

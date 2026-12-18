@@ -223,10 +223,10 @@ function ensureStanding(){
 // Units 29-31 stay bound to them for every surface pass.
 const scanUnits={floorOak:29,pbr:30,pbrRough:31};
 // The model and textures arrive in a second script at the end of the page.
-var SCANS={},sceneBytes='',gardenJpeg='',surfacesJpeg='';
+var SCANS={},sceneBytes='',gardenJpeg='',surfacesJpeg='',gridBytes='';
 function sceneData(d){
  if(startError)return;
- sceneBytes=d.scene;gardenJpeg=d.garden;surfacesJpeg=d.surfaces;SCANS=d.scans;
+ sceneBytes=d.scene;gardenJpeg=d.garden;surfacesJpeg=d.surfaces;SCANS=d.scans;gridBytes=d.grid||'';
  sceneArrived();
 }
 // Reverse the packing in build.py (pack_scene): rejoin the byte planes, add up the
@@ -353,7 +353,10 @@ async function loadScene(){
      side:sideOf(item.name||'',layer),minY:data.accessors[p.attributes.POSITION].min?.[1]??0});
  }
  for(const p of parts)(byLayer[p.category]??=[]).push(p);
- gl.bindVertexArray(null);sceneReady=true;resize();$('msg').hidden=true;view.style.visibility='';sessionStorage.removeItem('2cc.glRetry');
+ gl.bindVertexArray(null);
+ // Baked light for the views; the flat still opens without it.
+ try{await loadBakedGrid(gridBytes)}catch(e){console.warn('Baked light grid unavailable:',e.message)}
+ gridBytes='';sceneReady=true;resize();$('msg').hidden=true;view.style.visibility='';sessionStorage.removeItem('2cc.glRetry');
 }
 // A second camera reflected about the plane of the selected mirror.
 const mirrorFbo=gl.createFramebuffer(),mirrorDepth=gl.createRenderbuffer();

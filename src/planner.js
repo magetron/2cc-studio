@@ -98,8 +98,9 @@ let split={open:false,z:2.88};
 const touchScreen=()=>matchMedia('(pointer:coarse)').matches||innerWidth<=800;
 // Phones, upright or on their side: the panel starts hidden and slides over the view.
 const phoneLayout=()=>innerWidth<=800||matchMedia('(pointer:coarse)').matches&&Math.min(innerWidth,innerHeight)<=600;
-// Phones and iPads skip the path tracer and its light grid: tracing 1.9 million triangles
-// is too much for their graphics chips, and on an iPhone it ended with 3D switched off.
+// Phones and iPads skip the path tracer and its light bake (about 370,000 triangles traced
+// for 22,632 probes): too much for their graphics chips, and on an iPhone it ended with 3D
+// switched off. They use the grids baked into the page instead (loadBakedGrid).
 const lightGraphics=()=>phoneLayout()||/iPhone|iPad|iPod/.test(globalThis.navigator?.userAgent||'')||
  globalThis.navigator?.platform==='MacIntel'&&navigator.maxTouchPoints>1;
 // Touch wording for the hint line at the foot of the view.

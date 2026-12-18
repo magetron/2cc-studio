@@ -165,6 +165,23 @@ html=html.replace('__SURFACES__',base64.b64encode((src/'surfaces.jpg').read_byte
 # Photo-scanned finishes from Poly Haven (CC0), reduced for the page.
 scans={f.stem:base64.b64encode(f.read_bytes()).decode('ascii') for f in sorted((src/'textures').glob('*.jpg'))}
 html=html.replace('__SCANS__',json.dumps(scans,separators=(',',':')))
+# Light grids baked on a desktop by tools/bake-grid.js, for devices without the path
+# tracer. Light values keep 7 of 10 mantissa bits (0.4%); visibility stays exact.
+# Bytes go in two planes, low then high, which gzip packs better.
+def pack_grid(path):
+    if not path.exists():
+        return b''
+    data=path.read_bytes();n=struct.unpack_from('<I',data)[0]
+    meta=json.loads(data[4:4+n]);body=bytearray(data[4+n:])
+    cells=meta['n'][0]*meta['n'][1]*meta['n'][2];halves=memoryview(body).cast('H')
+    assert len(halves)==cells*8+len(meta['setups'])*cells*13,'light grid size'
+    for j in range(cells*8,len(halves)):
+        x=halves[j];r=(x+4)&0xFFF8
+        if (x&0x7C00)!=0x7C00 and (r&0x7C00)!=0x7C00:halves[j]=r
+    head=json.dumps(meta,separators=(',',':')).encode();head+=b' '*(-len(head)%4)
+    return struct.pack('<I',len(head))+head+bytes(body[0::2]+body[1::2])
+grid=pack_grid(src/'lightgrid.bin')
+html=html.replace('__GRID__',base64.b64encode(gzip.compress(grid,9,mtime=0)).decode() if grid else '')
 html=html.replace('__OBJECTS__',json.dumps(geometry.obstacles,separators=(',',':')))
 html=html.replace('__CATALOGUE__',json.dumps(catalogue,separators=(',',':')))
 html=html.replace('__CHOICES__',json.dumps(model.choices,ensure_ascii=True))
