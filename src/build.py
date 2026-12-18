@@ -153,7 +153,7 @@ def unpack_scene(packed):
             out[o:o+l]=f.tobytes()
         r+=k
     return bytes(out)
-scripts = ('planner','viewer','pathtrace','bathroom','rooms','storage','layouts','ideas','cabinets','studio')
+scripts = ('lang','planner','viewer','pathtrace','bathroom','rooms','storage','layouts','ideas','cabinets','studio')
 html=read('viewer.html').replace('/*SHADERS*/',read('shaders.js')).replace('/*APP*/','\n'.join(read(name+'.js') for name in scripts))
 html=html.replace('__BATH__',json.dumps(bathroom.options,separators=(',',':')))
 html=html.replace('__BATHLISTED__',json.dumps(bathroom.listed,separators=(',',':')))
