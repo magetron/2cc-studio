@@ -51,7 +51,7 @@ void main(){
   position=pos*resizeMesh;
   rawPoint=position;
   position.xz=rot*position.xz+translation;
-  position.y=min(pos.y*shrink+elevate,cut);
+  position.y=min(position.y*shrink+elevate,cut);
   n=normal/resizeMesh;
   n.xz=rot*n.xz;
   if(depthOnly){gl_Position=fromArea?areaSpace(position):vec4(sunSpace(position),1.);return;}
@@ -60,12 +60,28 @@ void main(){
   float z=perspective?((farZ+nearZ)*q.z-2.*nearZ*farZ)/(farZ-nearZ):(2.*q.z-farZ-nearZ)/(farZ-nearZ);
   gl_Position=vec4(q.xy*scale+(subpixel+vec2(0.,lensShift))*w,z,w);
 }`;
+// A distant row of houses behind the trees. Use angular coordinates so the
+// same view lines up in the glass, in reflections and on the light probes.
+const exteriorGLSL=`
+vec3 exterior(vec3 p,vec3 d,float lod){
+ bool west=p.x<1.;
+ float offset=west?p.z-(p.z>6.?7.665:3.755):p.x-5.;
+ float pan=west?atan(-d.z,max(.001,-d.x)):atan(d.x,max(.001,-d.z));
+ vec2 uv=vec2((west?.55:.43)+pan*.233+(west?-.021:.021)*offset,
+              .47-.49*asin(clamp(d.y,-1.,1.))-.044*(p.y-1.35));
+ vec3 scene=textureLod(garden,clamp(uv,.005,.995),lod).rgb;
+ // The bedroom has a translucent privacy pane below the meeting rail.
+ if(!west&&p.y<1.459)scene=mix(textureLod(garden,uv,6.).rgb,vec3(.915,.933,.94),.84);
+ return scene;
+}
+`;
 const meshFS=`#version 300 es
 precision highp float;
 in vec3 position;
 in vec3 rawPoint;
 uniform highp sampler2DShadow lightDepth, floorDepth, areaDepth;
 uniform highp sampler2D garden,surfaces;
+${exteriorGLSL}
 uniform vec2 rotation;
 uniform float pick;
 uniform highp sampler2D silver;
@@ -254,11 +270,7 @@ float areaVisibility(vec3 p,vec3 N){
 }
 // Illustrative garden, projected by viewing direction and the physical sash position.
 vec3 windowSky(vec3 p,vec3 V){
- bool west=p.x<.1;
- float across=west?p.z-(p.z>6.?7.665:3.755):p.x-5.;
- float pan=west?.46-V.z:-V.x;
- vec2 uv=vec2((west?.59:.54)+across*.085+.42*pan,.472+V.y*.93-(p.y-1.45)*.163);
- vec3 scene=textureLod(garden,uv,.1).rgb;
+ vec3 scene=exterior(p,-V,.65);
  float mist=smoothstep(.12,.85,1.-abs(dot(normalize(n),V)));
  if(lightMode==2)return vec3(.048,.082,.135)+scene*vec3(.16,.198,.265)+.09*mist;
  vec3 lit=scene*vec3(.97,.956,.935)+vec3(.096,.103,.122);
@@ -290,7 +302,10 @@ void main(){
    vec2 plank=board+vec2(0.,hash(vec2(floor(board.x),5.3)));
    float id=hash(floor(plank)),id2=hash(floor(plank)+7.13);
    float layer=float(finish-1);
-   vec2 uv=kind==2?st/1.83+vec2(3.7*id,5.3*id2):st/(finish==2?1.:1.83);
+   // Lay veneer along horizontal boards and up the uprights.
+   float cutDepth=an.y>max(an.x,an.z)?rawPoint.y:an.x>an.z?rawPoint.x:rawPoint.z;
+   vec2 veneer=an.y>max(an.x,an.z)?st.yx:st;
+   vec2 uv=kind==2?st/1.83+vec2(3.7*id,5.3*id2):veneer/(finish==2?.91:1.19)+cutDepth*vec2(.41,.27);
    uv.x+=.004*noise(st*vec2(4.,1.3));
    vec4 w=kind==2?texture(floorOak,uv):texture(pbr,vec3(uv,layer));
    vec3 mean=kind==2?textureLod(floorOak,vec2(.5),11.).rgb:textureLod(pbr,vec3(.5,.5,layer),10.).rgb;
@@ -323,12 +338,65 @@ void main(){
      height-=.00055*joint;
    }
  }else if(kind==4||kind==7){
-   vec2 xy=st/(kind==4?vec2(.6,.3):vec2(.15,.15));
-   float joint=seam(xy,.014);
+   vec2 xy=st/(kind==4?vec2(.6,.3):vec2(.215,.099));
+   float joint=seam(xy,kind==7?.023:.014);
    float pattern=swatch(st*1.4+.5*hash(floor(xy)),vec2(1),.79);
    C+=pattern*.91+.053*(hash(floor(xy))-.5);
    C=mix(C,vec3(.89,.86,.81),.96*joint);
    height=.0006*pattern-joint*.00145;
+ }else if(kind==25||kind==26){
+   // The two rugs use different knots and repeat sizes. The pattern lives in
+   // raw mesh space, so it stays on the weave when a rug is moved or rotated.
+   float pile=swatch(st*4.13+.06*noise(st*5.),vec2(0,1),.633);
+   vec2 q=st+.004*vec2(noise(st*103.),noise(st.yx*67.));
+   float dye=0.;
+   if(kind==25){
+     vec2 edge=vec2(.85,1.05)-abs(q-vec2(1.407,4.187));
+     float t=min(edge.x,edge.y);
+     vec2 f=fract(q*vec2(4.,3.6))-.5;
+     float r=length(f),a=atan(f.y,f.x+.00001);
+     float petal=cos(8.*a+2.*sin(4.*a));
+     float bud=1.-smoothstep(.024,.048,abs(r-.225-.09*petal));
+     float vine=1.-smoothstep(.025,.055,abs(r-.485-.055*cos(4.*a)));
+     float border=1.-smoothstep(.003,.007,min(abs(t-.019),abs(t-.137)));
+     float band=1.-smoothstep(.011,.021,abs(t-.076-.026*sin(101.*(edge.x+edge.y))));
+     float motif=t<.134?max(border,band):max(max(bud,vine),1.-smoothstep(.07,.09,r));
+     float wear=noise(q*9.)*.62+noise(q*46.)*.38;
+     dye=motif*(.055+.34*smoothstep(.28,.72,wear));
+   }else{
+     float ridge=abs(fract((q.x+q.y)*5.)-.5);
+     float diamond=min(ridge,abs(fract((q.x-q.y)*5.)-.5));
+     dye=.40*(1.-smoothstep(.011,.034,diamond));
+   }
+   C*=1.+pile-dye+.039*speck;
+   height=.0036*pile-.001*dye;
+ }else if(kind==29){
+   // Dry brush and broken washes on the framed living room canvas.
+   vec2 q=st-vec2(3.35,1.467);
+   float tooth=noise(q*285.)-.5;
+   vec2 drift=vec2(noise(q*7.),noise(q*11.+7.))-.5;
+   q+=.076*drift+.032*(noise(q*49.)-.5)+.017*tooth;
+   float wash=noise(q*13.)+.5*noise(q*53.);
+   float bloom=length((q-vec2(-.24,.18))*vec2(.85,1.4));
+   float rust=length((q-vec2(.22,-.28))*vec2(.75,1.5));
+   C=mix(C,vec3(.48,.76,.65),smoothstep(.22,.45,.51-bloom+.18*(wash-.75))*.76);
+   C=mix(C,vec3(.86,.38,.14),smoothstep(.07,.18,.29-rust+.16*(wash-.75))*.84);
+   float h1=abs(q.y-.22-.09*sin(q.x*5.))+.49*max(0.,abs(q.x-.05)-.32);
+   float h2=abs(q.y+.21-.046*sin(q.x*18.))+.73*max(0.,abs(q.x+.231)-.174);
+   float h3=abs(q.x+.213-.09*sin(q.y*10.))+.64*max(0.,abs(q.y)-.17);
+   float pigment=min(min(h1,h2),h3)+.046*(wash-.81);
+   C=mix(C,vec3(.82,.34,.125),smoothstep(.076,.11,.18-pigment)*smoothstep(.59,1.,wash));
+   C=mix(C,mix(vec3(.025,.051,.086),vec3(.028,.28,.43),wash*.66),1.-smoothstep(.031,.081,pigment));
+   C*=.98+.115*tooth+.037*wash;
+   height=.0006*tooth;
+ }else if(kind==28){
+   // Open knitted chair backs. Resolve sub-pixel gaps across the HD samples.
+   vec2 cell=rawPoint.xy*vec2(202.,289.);
+   float thread=max(abs(fract(cell.x)-.5),abs(fract(cell.y+.21*sin(3.14159*cell.x))-.5));
+   float blend=smoothstep(.28,.76,max(fwidth(cell.x),fwidth(cell.y)));
+   float coverage=mix(smoothstep(.296,.355,thread),.59,blend);
+   if(hash(gl_FragCoord.xy+vec2(71.,23.)*passIndex)>coverage)discard;
+   C*=.85+.31*thread;
  }else if(kind==11||kind==12||kind==17){
    float fold=noise(st*vec2(22.,8.)+.48*noise(st*10.))-.5;
    if(kind!=12&&finish>=3){
@@ -341,7 +409,7 @@ void main(){
      // Blurred well past the threads, so only the uneven slubs remain at the larger scale.
      vec4 big=textureLod(pbr,vec3(uv*.18+.37,layer),4.);
      float slub=lumOf(big.rgb)/max(lumOf(mean),.03)-1.;
-     C*=(1.+(lumOf(w.rgb)/max(lumOf(mean),.03)-1.)*(finish==3?.8:.85))*(1.+.034*fold)*(1.+(finish==3?.3:.15)*slub);
+     C*=(1.+(lumOf(w.rgb)/max(lumOf(mean),.03)-1.)*(finish==3?.88:1.07))*(1.+.043*fold)*(1.+(finish==3?.39:.34)*slub);
      // Threads finer than a pixel: keep their colour, drop their relief, or it turns to moire.
      float fp=max(length(dFdx(uv)),length(dFdy(uv)));
      height=(finish==3?.0006:.001)*(w.a-.5)*(1.-smoothstep(.0007,.0024,fp))+.0016*(big.a-.5);
@@ -400,10 +468,15 @@ void main(){
  if(gbuffer){
    // Flag 1: glazing, the tracer looks outside. Flag 2: a lit bulb, radiance in rgb.
    vec3 albedo=C*C;
-   float flag=kind==3?1.:0.;
+   float flag=kind==3?1.:kind==24?3.:kind==15?4.:0.;
+   if(kind==11||kind==17){
+     // Grazing fibres catch a broad, lightly tinted sheen over the weave.
+     float rim=pow(1.-abs(dot(N,V)),3.);
+     albedo+=rim*(.058+.17*albedo);
+   }
    if(kind==13){
-     float on=office?lamps.z:mainBed||hall||bathZone?1.:p.z>3.?lamps.x:lamps.y;
-     if(on>.5){albedo=vec3(1.,.8,.56)*9.;flag=2.;}
+     float on=office?lamps.z:mainBed||hall||bathZone||p.y<1.55?1.:p.z>3.?lamps.x:lamps.y;
+     if(on>.5){albedo=vec3(1.,.74,.425)*(soft?14.:9.);flag=2.;}
      else albedo=vec3(.8);
    }
    if(kind==14||kind==21)albedo=vec3(.9,.91,.92);
@@ -488,7 +561,7 @@ void main(){
  if(kind==11||kind==17)spec+=mix(base,vec3(.68),.29)*.34*grazing*(.42+day);
  if(kind==8)spec+=max(0.,.012*speck+.028*(noise(st*vec2(7.,540.))-.5));
  if(kind==23)spec+=vec3(.14,.145,.15)*sheen+.152*pow(max(0.,dot(R,key)),24.)+.03*grazing;
- if(kind==8||kind==9||kind==14){
+ if(kind==8||kind==9||kind==14||kind==27){
    float env=.11+.48*smoothstep(-.25,.55,R.y)+.27*pow(max(0.,dot(R,key)),21.)+
       .32*exp(-45.*abs(R.y-.015));
    if(kind==8){
@@ -574,7 +647,7 @@ void main(){
  }
  if(cut<3.&&N.y>.99&&p.y>=cut-.001)C=plan?vec3(.215,.25,.238):vec3(.475,.456,.409);
  // Reserve alpha for the indirect glossy pass. Mirror rendering needs opacity.
- float gloss=kind==9?.38:kind==8?.122:kind==2?.095:kind==6?.108:kind==5?.025:kind==22?.125:0.;
+ float gloss=kind==27?.43:kind==9?.38:kind==8?.122:kind==2?.095:kind==6?.108:kind==5?.095:kind==22?.125:0.;
  colour=vec4(C,reflecting||!fromArea?1.:gloss);
  orientation=vec4((N*basis)*.5+.5,pick);
 }`;

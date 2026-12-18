@@ -115,12 +115,12 @@ def box(m,x,y,z,w,h,d,r=0,tilt=0,padding=None):
                             grid[j][i]=grid[j][i][0],unit(cross(dx,dy))
             sheet(m,grid,sign<0)
 
-def upholstery(m,x,y,z,w,h,d,r,tilt=0,back=False,rows=()):
+def upholstery(m,x,y,z,w,h,d,r,tilt=0,back=False,rows=(),columns=(-.17,0,.17)):
     """Crowned face with seams, cloth tension folds and recessed covered buttons."""
     axis=2 if back else 1
     u,v=w/2-r,(h if back else d)/2-r
     thickness=(d if back else h)/2
-    buttons=[(a,b) for a in (-.17,0,.17) for b in rows]
+    buttons=[(a,b) for a in columns for b in rows]
     def height(a,b):
         edge=cos(a*pi/(2*u))*cos(b*pi/(2*v))
         rise=.022 if back else .016
@@ -288,7 +288,7 @@ def pillow(m,x,y,z,w,h,d,tilt=-.28,twist=0):
                                      [(-q,1) for q in edge]+[(-1,-q) for q in edge])])
 
 
-def bedlinen(m,width,start,end,top,drop,r,throw=False,compact=False):
+def bedlinen(m,width,start,end,top,drop,r,throw=False,compact=False,centre=0):
     """Soft textile stretched over a mattress, with a rolled hem and hanging sides."""
     half=width/2
     flat=half-r
@@ -326,7 +326,7 @@ def bedlinen(m,width,start,end,top,drop,r,throw=False,compact=False):
         puff=(wave+pinch)*(1-.72*sin(a))+ripple*sin(a)-h
         if throw:puff+=.005*sin(26*t+3*s)+.004*sin(48*t+s)
         if compact:puff*=.69
-        return (x+side*puff*sin(a),y+puff*cos(a)+.013*hang*sin(16*z),
+        return (centre+x+side*puff*sin(a),y+puff*cos(a)+.013*hang*sin(16*z),
                 z+.009*sin(9*s)+.006*sin(13*s+z*5)+.006*t0)
     pts=[[cloth(s,t,h) for s in xs] for t,h in profiles]
     grid=[]
@@ -346,11 +346,13 @@ def bedlinen(m,width,start,end,top,drop,r,throw=False,compact=False):
     for row,flip in [(pts[0],False),(pts[-1],True)]:
         for i,p in enumerate(row[1:]):
             q=row[i]
-            face(m,[q,p,(p[0]*.97,p[1]-.021,p[2]),(q[0]*.97,q[1]-.021,q[2])],flip=flip)
+            face(m,[q,p,(centre+(p[0]-centre)*.97,p[1]-.021,p[2]),(centre+(q[0]-centre)*.97,q[1]-.021,q[2])],flip=flip)
     for side in (0,-1):
         for row,nxt in zip(pts,pts[1:]):
             p,q=row[side],nxt[side]
-            face(m,[p,q,(q[0]*.954,q[1]+.005,q[2]),(p[0]*.954,p[1]+.005,p[2])],flip=side==0)
+            face(m,[p,q,(centre+(q[0]-centre)*.954,q[1]+.005,q[2]),(centre+(p[0]-centre)*.954,p[1]+.005,p[2])],flip=side==0)
+
+    return pts
 
 def leaf(m,x,y,z,a,length,width,rise,curl):
     """Two-sided curved leaf, folded along its central vein."""

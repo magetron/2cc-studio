@@ -7,14 +7,14 @@ var ptCollect=null,ptGBuffer=false,ptGeometryDirty=true;
 
 const pt={ok:false,checked:false,n:0,w:0,h:0,rows:0,timed:0};
 // Glazing, bulbs, screens and oven glass let light through or emit it.
-const PT_SKIP=new Set([3,13,15,24]);
+const PT_SKIP=new Set([3,13,15,24,28]);
 function ptSupported(){
  if(!pt.checked){
    pt.checked=true;
    try{
      let reset=false;try{reset=sessionStorage.getItem('2cc.raster')==='1'}catch{}
      pt.ok=!reset&&!!gl.getExtension('EXT_color_buffer_float')&&gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS)>=24&&
-       !/[?&]raster\b/.test(location.search);
+       !/[?&]raster\b/.test(window.location?.search||'');
      if(pt.ok)ptPrograms();
    }catch(e){console.warn('Path tracing unavailable:',e.message);pt.ok=false}
  }
@@ -28,7 +28,7 @@ function ptPixelBudget(){return touchScreen()?1e6:2.4e6}
 // Roughness and metalness for each finish. Painted plaster and fabric are matt.
 function ptParams(m){
  const k=kindFor(m),pbr=m.pbrMetallicRoughness||{};
- const table={1:[0,.92],2:[0,.38],5:[0,.45],6:[0,.26],7:[0,.18],9:[0,.06],10:[0,.5],11:[0,1],12:[0,1],
+ const table={1:[0,.92],2:[0,.38],5:[0,.155],6:[0,.26],7:[0,.18],9:[0,.085],10:[0,.5],11:[0,1],12:[0,1],
    14:[1,.03],17:[0,1],18:[0,.22],19:[0,.2],20:[0,.45],21:[1,.03],22:[0,.12],23:[0,.35]};
  if(table[k])return table[k];
  if(k===8)return [max(.6,pbr.metallicFactor||0),min(.35,pbr.roughnessFactor??.3)];
@@ -43,6 +43,7 @@ float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 // Scene, lights and the baked light grid, shared by the tracer and the bake.
 const ptSceneGLSL=`
 uniform sampler2D triTex,nodeTex,matTex,garden,probeR,probeG,probeB,probeS,probeVis0,probeVis1;
+${exteriorGLSL}
 uniform vec3 sunDir,sunLight;
 uniform float envGain,envGrey,sunCos;
 uniform vec3 envTint;
@@ -110,12 +111,7 @@ vec3 facadeHit(vec3 o,vec3 d){
 }
 // The illustrative garden through a window, from a point on the opening.
 vec3 outside(vec3 s,vec3 d){
- vec3 V=-d;
- bool west=s.x<1.;
- float across=west?s.z-(s.z>6.?7.665:3.755):s.x-5.;
- float pan=west?.46-V.z:-V.x;
- vec2 uv=vec2((west?.59:.54)+across*.085+.42*pan,.472+V.y*.93-(s.y-1.45)*.163);
- vec3 c=textureLod(garden,uv,2.5).rgb;c*=c;
+ vec3 c=exterior(s,d,1.35);c*=c;
  c=mix(c,vec3(lum(c)),envGrey);
  return envGain*envTint*c;
 }
@@ -197,7 +193,15 @@ vec3 sampleLight(int cat,vec3 x,vec3 n,out vec3 dir,out float dist){
  }
  float pick=rnd()*total;int j=lampCount-1;
  for(int i=0;i<12;i++){if(i>=lampCount)break;if(pick<weights[i]){j=i;break;}pick-=weights[i];}
- vec3 s=lampBox[j].xyz+lampSize[j].xyz*(vec3(rnd(),rnd(),rnd())-.5),d=s-x;
+ vec3 jitter=vec3(rnd(),rnd(),rnd())-.5;
+ vec3 s=lampBox[j].xyz+lampSize[j].xyz*jitter;
+ if(lampSize[j].w>.5){
+   // Scatter rays over the actual bulbs, leaving the centre of the fixture dark.
+   int k=int(rnd()*6.);
+   float angle=float(k)*PI/3.+.24;
+   s=lampBox[j].xyz+vec3(.401*cos(angle),.026*(1.-float(k%3)),.401*sin(angle))+.048*jitter;
+ }
+ vec3 d=s-x;
  // Stop a few centimetres short of the bulb, so the ray skips the fitting's own arms.
  float l2=dot(d,d),l=sqrt(l2);dir=d/l;dist=max(.001,l-lampBox[j].w-.04);
  return lampPower[j].rgb*total/(weights[j]*(l2+.01));
@@ -270,16 +274,54 @@ void main(){
  outDiffuse=vec4(0);outSpecular=vec4(0);outAlbedo=vec4(0);
  if(g2.w<-.5)return;
  vec3 P=g2.xyz,N=normalize(g1.xyz),V=normalize(eye-P);
+ if(g0.a>2.5){
+   // Two ray paths through the nearest pane. Clear display glass and
+   // smoked appliance doors have different transmission and reflectance.
+   bool clearPane=g0.a>3.5;
+   if(dot(N,V)<0.)N=-N;
+   vec3 col=vec3(0);
+   float fresnel=(clearPane?.047:.086)+.74*pow(1.-abs(dot(N,V)),5.);
+   for(int i=0;i<2;i++){
+     vec3 d=i==0?-V:reflect(-V,N);
+     vec3 o=P+(i==0?-.002:.002)*N;
+     float t=trace(o,d,1e4,false);
+     vec3 L;
+     if(hitTri<0)L=outside(facadeHit(o,d),d);
+     else{
+       vec4 tri=fetch(triTex,3*hitTri);
+       vec3 n=normalize(cross(fetch(triTex,3*hitTri+1).xyz,fetch(triTex,3*hitTri+2).xyz));
+       if(dot(d,n)>0.)n=-n;
+       vec3 x=o+d*t+.003*n;
+       float sun;
+       vec3 E=cached(x,n,sun)+sun*sunLight*max(0.,dot(n,sunDir));
+       vec4 finish=texelFetch(matTex,ivec2(int(tri.w),0),0);
+       L=finish.rgb*(E/PI+(i==0&&finish.w==8.?.24:0.));
+     }
+     vec3 transmission=clearPane?vec3(.93,.976,.962):vec3(.46);
+     col+=L*(i==0?transmission*(1.-fresnel):vec3(fresnel));
+   }
+   outSpecular=vec4(col,0);return;
+ }
  if(g0.a>1.5){outSpecular=vec4(g0.rgb,0);return;}
- if(g0.a>.5){outSpecular=vec4(outside(P,-V),1);return;}
+ if(g0.a>.5){
+   // Keep the visible garden sharper and more chromatic than its diffuse
+   // contribution to indirect lighting.
+   vec3 window=exterior(P,-V,.14);
+   vec3 sky=window*window;
+   outSpecular=vec4(envGain*envTint*mix(sky,vec3(lum(sky)),.41*envGrey),1);
+   return;
+ }
  vec3 albedo=g0.rgb;float rough=g1.w,metal=g2.w;
  float nv=max(dot(N,V),1e-4);
  vec3 F0=mix(vec3(.04),albedo,metal);
  vec3 Fv=F0+(1.-F0)*pow(1.-nv,5.)*(1.-.7*rough);
- float pSpec=metal>.5?1.:rough<.7?clamp(2.2*lum(Fv),.08,.5):0.;
+ // Give glossy lacquer and hob glass enough samples to resolve the windows.
+ float pSpec=metal>.5?1.:rough<.7?clamp(2.2*lum(Fv),rough<.21?.29:.08,.5):0.;
  vec3 diffuseAlbedo=albedo*(1.-metal);
  float kd=(1.-lum(Fv))/max(1e-3,1.-pSpec);
- bool glossy=rnd()<pSpec;
+ // Stratify over time. Independent coin flips leave some polished pixels
+ // without a single reflection even after the last denoising pass.
+ bool glossy=fract(hash(vec2(px)+.37)+float(frameIndex)*.618033989)<pSpec;
  float a=max(rough*rough,.003);
  vec3 acc=vec3(0),thr=vec3(1),o=P+N*.002,n=N,d;
  bool open=false;
@@ -322,6 +364,35 @@ void main(){
      }else{d=cosine(N);thr*=kd;}
    }else d=cosine(n);
    float t=trace(o,d,1e4,false);
+   // The 20 cm light probes smooth over close contact. The first diffuse ray
+   // already measures this gap, so retain the shadow without a second trace.
+   if(bounce==0&&!glossy&&useCache&&hitTri>=0){
+     float gap=1.-smoothstep(.002,.19,t);
+     thr*=1.-.74*gap;
+     acc*=1.-.31*gap;
+   }
+   // Bulbs are transparent to shadow rays. Include the six actual filaments
+   // in a polished reflection, cut off at the first opaque surface.
+   if(open&&rough<.225&&d.y>0.){
+     vec3 refl=reflect(-V,N);
+     for(int i=0;i<12;i++){
+       if(i>=lampCount)break;
+       if(lampSize[i].w<.5)continue;
+       vec3 toLamp=lampBox[i].xyz-o;
+       float along=dot(toLamp,refl);
+       if(along<0.||along>t+.46||length(toLamp-refl*along)>.72)continue;
+       for(int k=0;k<6;k++){
+         float angle=float(k)*PI/3.+.24;
+         vec3 l=toLamp+vec3(.401*cos(angle),.026*(1.-float(k%3)),.401*sin(angle));
+         float h=dot(l,refl);
+         if(h<=0.||h>t+.035)continue;
+         float r2=.00094+.46*a*a*h*h;
+         vec3 e=l-refl*h;
+         float spot=.00094/r2*exp(-dot(e,e)/r2);
+         acc+=thr*vec3(1.,.81,.57)*spot*29.;
+       }
+     }
+   }
    if(hitTri<0){if(open)acc+=capped(thr*outside(facadeHit(o,d),d),12.);break;}
    open=false;
    vec4 v0=fetch(triTex,3*hitTri);
@@ -572,8 +643,18 @@ void main(){
  vec3 hdr=radiance(texelFetch(filtered,p,0),texelFetch(accAlbedo,p,0).rgb,texelFetch(accSpecular,p,0),exposure);
  if(texelFetch(gPlace,p,0).w<-.5)hdr=vec3(.9*exposure);
  vec3 halo=(.36*textureLod(glow,uv,1.)+.28*textureLod(glow,uv,2.)+.2*textureLod(glow,uv,3.)+.16*textureLod(glow,uv,4.5)).rgb;
+ // Keep dark seams and small metal edges in focus. The low mip estimates
+ // local brightness, with a tight limit across a window or a bright bulb.
+ float ratio=log2((lum(hdr)+.055)/(lum(textureLod(glow,uv,0.).rgb)+.055));
+ hdr*=exp2(.23*clamp(ratio,-.76,.76));
  hdr=mix(hdr,halo,bloom);
  vec3 c=agx(hdr*wb*balance);
+ // A modest S curve for soft daylight, preserving detail in bright plaster.
+ if(key>.6){
+   float mid=lum(c);
+   c+=.88*mid*(1.-mid)*(mid-.697);
+   c=clamp(c,0.,1.);
+ }
  float v=dot(uv-.5,uv-.5);
  result=vec4(c*(1.-.16*v),1);
 }`;
@@ -664,10 +745,10 @@ function ptArrays(list){
  let t=0;
  const place=(e,cb)=>{
    const it=e.item,idx=new Uint32Array(buf,base+it.start,it.count),pos=new Float32Array(buf,base+it.pos,it.vertices*3);
-   const [tx,tz]=e.move,[c,s]=e.turn,[sx,,sz]=e.size;
+   const [tx,tz]=e.move,[c,s]=e.turn,[sx,sy,sz]=e.size;
    for(let i=0;i<it.count;i++){
      const v=idx[i]*3,x=pos[v]*sx,z=pos[v+2]*sz;
-     cb(c*x-s*z+tx,min(pos[v+1]*e.shrink+e.elevate,e.top),s*x+c*z+tz);
+     cb(c*x-s*z+tx,min(pos[v+1]*sy*e.shrink+e.elevate,e.top),s*x+c*z+tz);
    }
  };
  for(const e of list){
@@ -724,17 +805,20 @@ function ptEnsureScene(now){
  const {key,list}=pt.want;
  if(key===pt.sceneKey&&pt.triTex)return true;
  if(now){
+   // Do not clear the worker's slot. Its current message must still go to
+   // the matching callback, even if HD builds a newer layout synchronously.
    const a=ptArrays(list);
    ptUpload(key,a.lamps,a.n,ptPack(a.tri,a.mat,a.n));
    return true;
  }
- if(pt.pending===key)return false;
+ // One worker has one onmessage handler. Coalesce edits until it replies,
+ // otherwise an old mesh can arrive with the new layout's triangle count.
+ if(pt.pending!=null)return false;
  pt.pending=key;
  const a=ptArrays(list);
  ptPackAsync(a).then(packed=>{
-   if(pt.pending!==key)return;
    pt.pending=null;
-   if(key!==pt.sceneKey)ptUpload(key,a.lamps,a.n,packed);
+   if(!ptGeometryDirty&&pt.want?.key===key&&key!==pt.sceneKey)ptUpload(key,a.lamps,a.n,packed);
    ptSchedule(0);
  },()=>{pt.pending=null;ptSchedule(0)});
  return false;
@@ -856,7 +940,7 @@ function ptSceneUniforms(prog,light,grid){
  gl.uniform3fv(u.lightWeights,light.weights);gl.uniform1i(u.lampCount,light.lamps.length);
  const pack=f=>{const a=new Float32Array(48);light.lamps.forEach((l,i)=>a.set(f(l),i*4));return a};
  gl.uniform4fv(u['lampBox[0]'],pack(l=>[...l.centre,min(...l.size)/2]));
- gl.uniform4fv(u['lampSize[0]'],pack(l=>[...l.size,0]));
+ gl.uniform4fv(u['lampSize[0]'],pack(l=>[...l.size,l.sixArm?1:0]));
  gl.uniform4fv(u['lampPower[0]'],pack(l=>[...l.power,0]));
  gl.uniform3fv(u.gridLo,PTG.lo);gl.uniform3fv(u.gridStep,PTG.step);gl.uniform3iv(u.gridN,PTG.n);
 }
@@ -1013,8 +1097,9 @@ function ptLighting(eye){
  const lamps=[];
  for(const f of pt.lamps){
    const c=f.category,centre=f.lo.map((v,i)=>(v+f.hi[i])/2),size=f.lo.map((v,i)=>max(.02,f.hi[i]-v));
-   const sconce=/sconce|wall light/i.test(c)||centre[1]<1.9,watts=sconce?.014:.05;
-   lamps.push({centre,size,power:watts});
+   const sconce=/sconce|wall light/i.test(c)||centre[1]<1.9;
+   const watts=c==='upper'?.014:centre[1]<1?.008:sconce?(soft?.063:.014):soft?.30:.05;
+   lamps.push({centre,size,power:watts,sixArm:/^fit:light-.*:listed$/.test(c)});
  }
  // Rooms without a bulb in the model keep the ceiling lights of the raster view.
  const has=(x0,z0,x1,z1)=>lamps.some(({centre:[x,,z]})=>x>x0&&x<x1&&z>z0&&z<z1);
@@ -1024,11 +1109,11 @@ function ptLighting(eye){
  return {
    sunDir:[-slope[0]/l,1/l,-slope[1]/l],
    sunLight:soft||night?[0,0,0]:[1,.86,.69].map(v=>v*20),
-   envGain:night?.035:soft?6.5:4,envGrey:soft?.55:night?.3:0,
+   envGain:night?.035:soft?5.3:4,envGrey:soft?.53:night?.3:0,
    envTint:night?[.45,.6,1]:soft?[.97,1,1.04]:[1,1,1],
-   weights:[soft||night?0:1,night?.25:1,lamps.length?night?1.5:.25:0],
+   weights:[soft||night?0:1,night?.25:1,lamps.length?night?1.5:soft?1:.25:0],
    lamps:lamps.slice(0,12).map(f=>({...f,power:warm.map(v=>v*f.power*(night?1:.85))})),
-   key:night?.16:soft?.33:.34,windowGain:night?2:.36,neutral:night?.35:.55,balance:night?[1.03,1,.95]:soft?[1.02,1,.97]:[1.045,1,.94]
+   key:night?.16:soft?.836:.34,windowGain:night?2:soft?.61:.36,neutral:night?.35:soft?.65:.55,balance:night?[1.03,1,.95]:soft?[1.104,1,.91]:[1.045,1,.94]
  };
 }
 function ptRender(sample,eye,use){
@@ -1104,7 +1189,7 @@ function ptPresent(light,eye){
  bind(pt.prep,acc);gl.uniform1f(pt.prep.u.count,pt.n);
  gl.bindFramebuffer(gl.FRAMEBUFFER,pt.fFbo0);gl.viewport(0,0,W,H);gl.drawArrays(gl.TRIANGLES,0,3);
  const passes=pt.n<64?5:pt.n<192?4:3;
- const pixelAngle=2*Math.tan(PI*.19)/H/zoom;
+ const pixelAngle=2*Math.tan(PI*.19)/H/zoom/photoLensFit(W/H);
  let from=0;
  for(let i=0;i<passes;i++){
    bind(pt.filter,[['src',from?PTU.pong:PTU.ping,pt.fTex[from]],['gNormal',PTU.normal,pt.gTex[1]],['gPlace',PTU.place,pt.gTex[2]]]);
@@ -1132,7 +1217,7 @@ function ptPresent(light,eye){
  gl.bindFramebuffer(gl.FRAMEBUFFER,pt.glowFbo);gl.viewport(0,0,pt.gw,pt.gh);gl.drawArrays(gl.TRIANGLES,0,3);
  gl.activeTexture(gl.TEXTURE0+PTU.glow);gl.bindTexture(gl.TEXTURE_2D,pt.glowTex);gl.generateMipmap(gl.TEXTURE_2D);
  bind(pt.compose,[filtered,acc[2],specular,meter,['glow',PTU.glow,pt.glowTex],['gPlace',PTU.place,pt.gTex[2]]]);look(pt.compose);
- gl.uniform3fv(pt.compose.u.balance,light.balance);gl.uniform1f(pt.compose.u.bloom,.045);
+ gl.uniform3fv(pt.compose.u.balance,light.balance);gl.uniform1f(pt.compose.u.bloom,.027);
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.drawArrays(gl.TRIANGLES,0,3);
  gl.activeTexture(gl.TEXTURE0);
 }
@@ -1152,4 +1237,5 @@ function ptRecover(){
    restore(saved.state);
  }catch{}
  if(saved.raster)setTimeout(()=>toast('The graphics card reset, so HD view now uses simpler lighting.'),1500);
+ return true;
 }

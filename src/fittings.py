@@ -203,6 +203,7 @@ none('Clear corner')
 
 slot('plantstand', 'living', 'Plant stand', 'furniture', 'West', (.285,5.28), -pi/2)
 listed('Brass stand', 'Ø 36 × 57 cm (estimate)', turn=-pi/2)
+entry('window','Brass stand by sofa','With ash bench · second listing',turn=-pi/2)
 ikea('satsumas', 'SATSUMAS', 'H 78 cm · bamboo/white', 'satsumas-plant-stand-bamboo-white-40258154', '£45')
 solid(-.18, -.12, .18, .14)
 for x in (-.16, .16):

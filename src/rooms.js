@@ -117,6 +117,10 @@ function roomCamera(which){
  else{
    const r=studioRooms[studioRoom];
    yaw=which==='turn'?r.alt:which==='above'?0:r.yaw;pitch=which==='above'?PI/2:.56;zoom=1;
+   // Look in from the window side when the TV sits on the bedroom wall.
+   if(tvWall==='side'&&['living','open'].includes(studioRoom)&&which!=='above'){
+     yaw=which==='turn'?2.79:1.22;pitch=.76;
+   }
    frameRoom();
  }
  for(const b of $('roomViews').children)pressed2(b,b.dataset.view===which);
@@ -128,13 +132,11 @@ function enterRoom(room,sel=null){
  if(sel?.startsWith('bath:'))bathSlot=sel.slice(5);
  reset('room');
  // On a phone the panel is a bottom sheet, so the room stays in view above it.
- panel(true);
+ showTab('furniture');panel(true);
 }
 function setRoomMode(){
  const open=mode==='room';
- $('roomPane').hidden=!open;$('normalTabs').hidden=open;
- $('furniture').hidden=open||$('browse').getAttribute('aria-pressed')==='false';
- $('layout').hidden=open||!$('furniture').hidden;
+ showTab(paneTab);$('app').classList.toggle('sheet',open);
  $('roomViews').hidden=!open;$('pad').hidden=true;
  if(open){
    $('stamp').textContent=studioRooms[studioRoom].name;
@@ -154,10 +156,10 @@ function setRoomMode(){
    setAddCategory();roomCamera('room');roomRefresh();
  }else showFocus=false;
  touchGuide();
- if($('sidebar').hidden)$('panel').textContent=open?'Room items':'Furniture';
 }
 // ---------------------------------------------------------------- furniture swaps
-const slotCategory={seat:'Sofas',dine:'Dining',table:'Coffee',rug:'Rugs',media:'Media',bed:'Beds',bedside:'Bedside',work:'Desks'};
+const slotCategory={seat:'Sofas',dine:'Dining',table:'Coffee',rug:'Rugs',media:'Media',bed:'Beds',bedside:'Bedside',work:'Desks',
+ studyChair:'Office chairs',studyRug:'Rugs',studyBench:'Benches'};
 const singular={Dining:'Dining table',Chairs:'Chair',Benches:'Bench',Sofas:'Sofa',Armchairs:'Armchair',Coffee:'Coffee table',Side:'Side table',
  Media:'TV unit',Rugs:'Rug',Beds:'Bed',Bedside:'Bedside table',Desks:'Desk','Office chairs':'Office chair'};
 const backed=['Sofas','Media','Beds','Bedside','Desks','Armchairs'];
@@ -167,25 +169,41 @@ const slotFrames={seat:{a:0,back:[1.41,2.91]},dine:{a:0,at:[1.45,2.26]},table:{a
 const frontOf=a=>[-Math.sin(a*rad),Math.cos(a*rad)];
 const categoryOf=p=>library[p.key].category==='Original'?slotCategory[p.slot]||'Original':library[p.key].category;
 function pieceChoices(p){
- const cat=categoryOf(p),out=[];
+ const cat=slotCategory[p.slot]||categoryOf(p),out=[];
  if(p.slot&&choices[p.slot])out.push(p.slot+':0');
- out.push(...stockKeys.filter(k=>library[k].category===cat||(p.slot==='work'&&k==='stock:daybed')));
+ const daybed=p.slot==='studyBench'||(p.slot==='work'&&!pieces.some(q=>q.slot==='studyBench'));
+ out.push(...stockKeys.filter(k=>library[k].category===cat||(daybed&&k==='stock:daybed')));
  if(p.slot&&choices[p.slot])choices[p.slot].items.forEach((_,i)=>{if(i)out.push(p.slot+':'+i)});
  return out;
 }
 function swapPose(old,key){
  const m=library[key];
+ // Original group coordinates are already rotated into the plan, whereas
+ // stock models face +z. Preserve the user's edited back edge in either case.
+ const f0=slotFrames[old.slot];
+ if(f0&&old.moved){
+   const from=library[old.key].category==='Original';
+   const to=m.category==='Original';
+   const angle=(old.a+(from?f0.a:0))%360;
+   const a=(angle-(to?f0.a:0)+360)%360;
+   const depth=(p,original)=>original&&f0.a%180?dimensions(p).w:dimensions(p).d;
+   const delta=f0.back?(depth({key},to)-depth(old,from))/2:0;
+   const dir=frontOf(angle);
+   return {...makePiece(key,old.x+dir[0]*delta,old.z+dir[1]*delta,a,old.slot),moved:true};
+ }
  if(m.category==='Original'){
    const it=makePiece(key,null,null,0,old.slot);
    if(library[old.key].category==='Original'&&old.key.split(':')[0]===key.split(':')[0]){
      it.x+=old.x-library[old.key].x;it.z+=old.z-library[old.key].z;it.a=old.a;
    }
+   if(old.slot?.startsWith('study'))Object.assign(it,{x:old.x,z:old.z,a:old.a,moved:old.moved});
    return it;
  }
  const {d}=m;
  let f=old.slot&&slotFrames[old.slot],a=old.a,x=old.x,z=old.z;
- if(f&&old.slot==='work'&&m.category==='Beds')f={a:270,back:[0,7.40]};
- if(f){
+ if(key==='stock:daybed'&&(old.slot==='work'||old.slot==='studyBench'))f={a:270,back:[.028,7.40]};
+ else if(old.slot==='studyBench'&&!old.moved)f={a:270,back:[.037,7.017]};
+ if(f&&!(old.slot==='dine'&&library[old.key].category==='Dining')){
    a=f.a;
    if(f.at)[x,z]=f.at;
    else{const v=frontOf(a);x=f.back[0]+v[0]*d/2;z=f.back[1]+v[1]*d/2}
@@ -193,7 +211,7 @@ function swapPose(old,key){
    const v=frontOf(a),grow=(d-dimensions(old).d)/2;x+=v[0]*grow;z+=v[1]*grow;
  }
  if(m.storage)return {...makePiece(key,x,z,a,old.slot),replaces:old.replaces};
- return makePiece(key,Math.round(x*100)/100,Math.round(z*100)/100,a,old.slot);
+ return makePiece(key,x,z,a,old.slot);
 }
 function swapPiece(key){
  if(!current)return;
@@ -222,7 +240,7 @@ function chooseItem(sel){
  if(storeOpen){storeTarget=sel.startsWith('fit:')&&niches[sel.slice(4)]?sel.slice(4):'add';if(storeTarget==='add')storeOpen=false}
  roomSel=sel;showFocus=true;
  if(sel.startsWith('bath:'))bathSlot=sel.slice(5);
- roomRefresh();$('sidebar').scrollTop=0;panel(true);update();
+ roomRefresh();showTab('furniture');panel(true);update();
 }
 function badge(kind){
  const s=document.createElement('em');s.className='badge '+({'IKEA':'ikea','Not IKEA':'generic'}[kind]||'');
@@ -245,27 +263,28 @@ function optionCard({key,name,size,price,thumb,tag,on,click,label}){
  if(!label)b.setAttribute('aria-pressed',String(!!on));
  return b;
 }
-const roomPieces=()=>activeFurniture?pieces.filter(p=>roomOf[roomName(p.x,p.z)]===studioRoom):[];
-function itemList(){
- if(studioRoom==='shower')return bathSlots.map(k=>({sel:'bath:'+k,title:bathNames[k],now:bathItem(k).name}));
- const list=roomPieces().map(p=>({sel:'piece',piece:p,title:singular[categoryOf(p)]||categoryOf(p),now:pieceName(p)}));
+function itemList(area=studioRoom){
+ if(area==='shower')return bathSlots.map(k=>({sel:'bath:'+k,title:bathNames[k],now:bathItem(k).name}));
+ const here=r=>area==='open'?['living','kitchen','open'].includes(r):r===area;
+ const local=activeFurniture?pieces.filter(p=>here(roomOf[roomName(p.x,p.z)])):[];
+ const list=local.map(p=>({sel:'piece',piece:p,title:singular[categoryOf(p)]||categoryOf(p),now:pieceName(p)}));
  for(const k of fitOrder){
    const s=fitSlots[k];
-   if(fitRoom(s)===studioRoom)list.push({sel:'fit:'+k,title:s.name,now:fitOption(k).name});
+   if(here(fitRoom(s)))list.push({sel:'fit:'+k,title:s.name,now:fitOption(k).name});
  }
  return list;
 }
-function selectedOptions(){
- if(!roomSel)return null;
- if(roomSel.startsWith('bath:')){
-   const slot=roomSel.slice(5),sel=bathItem(slot);
-   return {title:bathNames[slot],now:sel.name,url:sel.url,id:roomSel,
+function selectedOptions(target=roomSel,piece=current){
+ if(!target)return null;
+ if(target.startsWith('bath:')){
+   const slot=target.slice(5),sel=bathItem(slot);
+   return {title:bathNames[slot],now:sel.name,url:sel.url,id:target,
      cards:bathOptions[slot].map(o=>({key:o.key,name:o.name,size:o.size,price:o.price,thumb:o.thumb,
        tag:o.key==='off'?'':o.key===bathListed[slot]?'As listed':o.url?'IKEA':'Not IKEA',on:o.key===sel.key,click:()=>swapBath(slot,o.key)}))};
  }
- if(roomSel.startsWith('fit:')){
-   const slot=roomSel.slice(4),s=fitSlots[slot],sel=fitOption(slot);
-   return {title:s.name,now:sel.name,url:sel.url,note:s.note,id:roomSel,
+ if(target.startsWith('fit:')){
+   const slot=target.slice(4),s=fitSlots[slot],sel=fitOption(slot);
+   return {title:s.name,now:sel.name,url:sel.url,note:s.note,id:target,
      cards:s.options.map(o=>({key:o.key,name:o.name,size:o.size,price:o.price,thumb:o.thumb,
        tag:o.key==='off'?'':o.key==='listed'?'As listed':o.ikea?'IKEA':'Not IKEA',on:o.key===sel.key,
        click:()=>{if(fit[slot]!==o.key)commit(()=>{
@@ -277,8 +296,8 @@ function selectedOptions(){
          fit={...fit,[slot]:o.key};
        },false)}}))};
  }
- if(!current)return null;
- const p=current,cat=categoryOf(p);
+ if(!piece)return null;
+ const p=piece,cat=categoryOf(p);
  const cards=pieceChoices(p).map(k=>{
    const m=library[k],original=m.category==='Original',[slot,i]=k.split(':');
    return {key:k,name:original?choices[slot].items[i].split(' · ')[0]:m.name,
@@ -289,12 +308,72 @@ function selectedOptions(){
  return {title:singular[cat]||cat,now:pieceName(p),url:p.w?null:library[p.key].url,id:'piece:'+p.key+':'+pieces.indexOf(p)+':'+(p.w||0),
    note:warning()?warning()+' · drag the piece in the view to clear it.':'',cards};
 }
+
+// HD and the room editor share the same choices and history. Selecting a target
+// here only chooses what to preview, and never triggers a camera reset.
+function quickOptions(item){
+ const niche=item.sel.startsWith('fit:')&&item.sel.slice(4);
+ const target=stored(item.piece)?'piece':niches[niche]&&activeFurniture?niche:null;
+ const base=selectedOptions(item.sel,item.piece).cards;
+ if(!target)return base;
+ // Use the same dimensions and collision checks as the storage browser.
+ // Trying a cabinet must not change selection or edit history.
+ const cards=target==='piece'?[]:base;
+ for(const key of storageKeys){
+   const m=library[key],on=item.piece?.key===key&&!item.piece.w;
+   if(!on&&storageTrial(key,target,item.piece).error)continue;
+   cards.push({key,name:m.name,thumb:m.thumb,size:m.finish+' · '+storeSize(m),
+     price:m.price,tag:'IKEA',on,click:()=>chooseStorage(key,target)});
+ }
+ return cards;
+}
+function closeHDSwap(){
+ $('quickSwap').hidden=true;pressed('swapHD',false);
+}
+$('quickClose').onclick=()=>{closeHDSwap();view.focus()};
+function updateQuickArrows(){
+ const grid=$('quickCards');
+ $('quickPrev').disabled=grid.scrollLeft<2;
+ $('quickNext').disabled=grid.scrollLeft+grid.clientWidth>=grid.scrollWidth-2;
+}
+$('quickCards').onscroll=updateQuickArrows;
+for(const dir of [-1,1])$(dir<0?'quickPrev':'quickNext').onclick=()=>{
+ const grid=$('quickCards');
+ grid.scrollBy({left:dir*grid.clientWidth*.76,behavior:'smooth'});
+};
+$('swapHD').onclick=()=>{
+ if(!$('quickSwap').hidden)return closeHDSwap();
+ const area=roomOf[roomName(...walkPos)]||['living','kitchen','bedroom','walkin','office','shower','hall'][walkIndex];
+ const list=itemList(['living','kitchen'].includes(area)?'open':area);
+ if(!list.length)return toast('No furniture in this room.');
+ const select=$('quickTarget'),grid=$('quickCards');
+ select.replaceChildren(...list.map((it,i)=>new Option(it.title+' · '+it.now,String(i))));
+ const preferred=photoIndex===1?'media':['seat','dine','bed',null,'work'][walkIndex];
+ const match=list.findIndex(it=>preferred&&it.piece&&(it.piece.slot===preferred||categoryOf(it.piece)===slotCategory[preferred]));
+ select.selectedIndex=max(0,match);
+ select.onchange=()=>{
+   const item=list[select.selectedIndex];
+   const choices=quickOptions(item);
+   // Keep the selected item beside the first alternatives on narrow screens.
+   const cards=choices.filter(c=>c.key!=='off').sort((a,b)=>Number(!!b.on)-Number(!!a.on));
+   grid.replaceChildren(...cards.map(c=>optionCard({...c,click:()=>{
+     closeHDSwap();
+     if(item.piece&&item.piece.key===c.key&&!item.piece.w){view.focus();return}
+     if(item.piece)current=item.piece;
+     c.click();view.focus();
+   }})));
+   grid.scrollLeft=0;
+   updateQuickArrows();
+ };
+ $('quickSwap').hidden=false;pressed('swapHD',true);select.onchange();
+};
+const roomShort={living:'Living',kitchen:'Kitchen',open:'Living & kitchen',bedroom:'Bedroom',walkin:'Walk-in',office:'Study',hall:'Hall',shower:'Shower'};
 function renderTabs(){
  const tabs=$('roomTabs');
  if(tabs.dataset.open!==String(split.open)){
    tabs.dataset.open=String(split.open);
    tabs.replaceChildren(...Object.keys(studioRooms).filter(k=>resolveRoom(k)===k).map(k=>{
-     const b=document.createElement('button');b.type='button';b.id='room-'+k;b.dataset.room=k;b.textContent=studioRooms[k].name;
+     const b=document.createElement('button');b.type='button';b.id='room-'+k;b.dataset.room=k;b.textContent=roomShort[k];b.title=studioRooms[k].name;
      b.onclick=()=>{if(studioRoom!==k||mode!=='room')enterRoom(k)};
      return b;
    }));
@@ -304,8 +383,6 @@ function renderTabs(){
 function roomRefresh(){
  if(mode!=='room')return;
  if(resolveRoom(studioRoom)!==studioRoom){studioRoom=resolveRoom(studioRoom);setRoomMode();return}
- const room=studioRooms[studioRoom];
- $('roomTitle').textContent=room.name;
  renderTabs();
  const openArea=['kitchen','living','open'].includes(studioRoom);
  $('splitBlock').hidden=!openArea;$('layoutBlock').hidden=!openArea;
@@ -328,8 +405,8 @@ function roomRefresh(){
    b.onclick=()=>{if(it.piece){select(it.piece);chooseItem('piece')}else chooseItem(it.sel)};
    slotsBox.appendChild(b);
  }
- $('itemsHelp').textContent=inBath()?'Every fitting in the shower room. Select one to see its alternatives, or click it in the view.':
-   slotsBox.children.length?'Everything you can change in this room. Select one to see its IKEA alternatives, or click it in the view.':
+ $('itemsHelp').textContent=inBath()?'Select a fitting here or in the view to see its alternatives.':
+   slotsBox.children.length?'Select an item here or in the view to see its IKEA alternatives.':
    'Nothing movable in this room yet. Add an IKEA piece below.';
  // The selected item's options
  const info=selectedOptions(),grid=$('itemGrid');
@@ -356,7 +433,7 @@ function roomRefresh(){
      for(let j=0;j<buttons.length;j++)buttons[j].setAttribute('aria-pressed',String(j===bath[k]));
    }
  }else renderAdd();
- $('restoreRoom').disabled=!favourite;storagePanel();
+ storagePanel();
 }
 function renderAdd(){
  const grid=$('addGrid'),cat=$('addCategory').value;
@@ -392,9 +469,6 @@ function setupRooms(){
    const here=mode==='walk'?roomOf[roomName(...walkPos)]:current?roomOf[roomName(current.x,current.z)]:null;
    enterRoom(here||studioRoom);
  };
- $('closeRoomPanel').onclick=()=>panel(false);
- $('restoreRoom').onclick=()=>$('recall').click();
- $('exportRoom').onclick=()=>$('download').click();
 }
 function setAddCategory(){
  const want=studioRooms[studioRoom].add;

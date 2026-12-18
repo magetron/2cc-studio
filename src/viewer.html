@@ -48,7 +48,7 @@ header .tools button{padding:9px 11px}.primary,button.primary:hover:not(:disable
 .primary:hover{filter:brightness(1.14)}button{font-weight:500;font-size:13px}
 button:disabled{opacity:.5}button:disabled:hover{background:transparent}
 .tools svg,.actions svg{vertical-align:middle}.tools .primary{margin-left:6px}
-aside{width:clamp(328px,26vw,400px);padding:0;scrollbar-width:thin;scrollbar-gutter:stable;z-index:3}
+aside{width:clamp(336px,27vw,420px);padding:0;scrollbar-width:thin;scrollbar-gutter:stable;z-index:3}
 .bar{padding:14px 15px 0;background:var(--paper);border-bottom:1px solid var(--line)}
 .bar button{flex:1;border-bottom:3px solid transparent;border-radius:0;padding:5px 3px 12px;color:var(--quiet);font-weight:600}
 .bar button[aria-pressed=true]{color:var(--pine);background:none;border-color:var(--pine)}
@@ -68,8 +68,15 @@ aside{width:clamp(328px,26vw,400px);padding:0;scrollbar-width:thin;scrollbar-gut
 #selection{max-width:64%;font-size:12px;padding:5px;border-color:#ced8cb}
 .split,.picker{justify-content:space-between}.picker{align-items:baseline}
 #category{width:116px;padding:6px 4px;font-size:12px}
-#lookup{margin:12px 0 9px}#query{background:white;cursor:text;border-radius:6px;border:1px solid #d8dbd4;padding:8px 10px;width:100%;min-width:0;font-size:13px}
-#lookup button{white-space:nowrap;color:var(--pine);border:1px solid #afc0b7;padding:8px}
+#lookup{margin:0 0 8px}#lookup #category{width:42%;flex:none}#query{background:white;cursor:text;border-radius:6px;border:1px solid #d8dbd4;padding:8px 10px;width:100%;min-width:0;font-size:13px}
+button.link{display:block;margin:12px auto 0;color:var(--pine);font-size:12px;text-decoration:underline;text-underline-offset:3px;padding:6px}
+p.fine,.pane>p:last-child{font-size:11.5px;color:#6f6f66;line-height:1.4}
+#walkRoom{position:absolute;left:25px;top:20px;width:auto;max-width:60%;font-size:12px;font-weight:600;padding:7px 10px;border:0;border-radius:7px;background-color:#faf9f5f0;box-shadow:0 1px 6px #0001}
+#stage.photograph #walkRoom{display:none}
+#design p#notes{margin:8px 0 2px}#tour{background:var(--pine);color:white}
+#layout h2{font-size:19px;margin:0 0 10px}#layout section{padding-bottom:16px;margin-bottom:16px}
+#files .row{margin-top:0}#files details{margin-top:10px}#files .row button{font-size:12px;border:1px solid #d7dbd4;flex:1;padding:7px 3px}
+#ruler{margin-top:12px}
 #products{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:13px}
 .card{display:flex;flex-direction:column;min-width:0;border-radius:10px;background:white;border:1px solid var(--line);overflow:hidden;transition:.14s}
 .card:hover{box-shadow:0 4px 12px #182e2012;border-color:#9aad9f}
@@ -111,7 +118,7 @@ header{flex-wrap:wrap}nav{order:3;width:100%;padding:2px}nav button{flex:1}aside
 .card .actions button[disabled]{color:#536257}
 #stage.dragging{outline-offset:-4px}
 #stage.dragging #guide{color:white;background:var(--pine)}
-#roomPane{padding:20px 17px 28px}
+#roomPane{padding:16px 17px 24px}
 #roomPane h2{margin:4px 0 12px;font-size:24px}
 #roomPane .help{margin:0;font-size:12px}
 #roomTabs{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 14px}
@@ -121,7 +128,8 @@ header{flex-wrap:wrap}nav{order:3;width:100%;padding:2px}nav button{flex:1}aside
 #splitBlock{margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;font-size:12px}
 #splitBlock .row{margin:0 0 6px}#splitBlock input[type=range]{width:100%}
 #layoutBlock{margin:0 0 16px;padding:10px 12px;border:1px solid var(--line);border-radius:9px}
-#layoutBlock h3{font-size:14px;margin:0}#layoutBlock h4{font-size:12px;margin:12px 0 4px}#layoutBlock h4 span{font-weight:400;color:var(--quiet)}
+#layoutBlock summary{font-size:13px}#layoutBlock summary span{font-weight:400;color:var(--quiet)}
+#layoutBlock[open] summary{margin-bottom:6px}#layoutBlock .split{align-items:flex-start}#layoutBlock h4{font-size:12px;margin:12px 0 4px}#layoutBlock h4 span{font-weight:400;color:var(--quiet)}
 #layoutBlock .help{margin:6px 0 8px}
 #partyTabs button{font-size:12px;padding:4px 9px}#partyTabs button:disabled{opacity:.45}
 #layoutCards{display:grid;gap:6px}
@@ -176,12 +184,12 @@ header{flex-wrap:wrap}nav{order:3;width:100%;padding:2px}nav button{flex:1}aside
 #stage:has(#roomViews:not([hidden])) #stamp{display:none}
 #stage:has(#roomViews:not([hidden])) #toast{top:64px}
 @media(min-width:801px) and (max-width:1020px){header .brand small,header nav svg{display:none}header nav button{font-size:12px;padding-inline:7px}.brand h1{font-size:18px}}
-@media(max-width:800px){#roomViews button{padding-inline:7px}#roomPane{padding:12px}nav button{font-size:12px;padding-inline:3px}#roomsTab{white-space:nowrap}
+@media(max-width:800px){#roomViews button{padding-inline:7px}#roomPane{padding:12px}#walkRoom{left:9px;top:10px}nav button{font-size:12px;padding-inline:3px}#roomsTab{white-space:nowrap}
  /* Room studio on a phone: the panel becomes a bottom sheet under the room. */
- main:has(#roomPane:not([hidden])){flex-direction:column}
- main:has(#roomPane:not([hidden])) aside:not([hidden]){position:relative;inset:auto;width:auto;height:54%;flex:none;border-left:0;border-top:1px solid var(--line);box-shadow:0 -4px 16px #0001}
- main:has(#roomPane:not([hidden])):has(aside:not([hidden])) #guide{display:none}
- main:has(#roomPane:not([hidden])):has(aside:not([hidden])) .controls{bottom:8px}
+ main.sheet{flex-direction:column}
+ main.sheet aside:not([hidden]){position:relative;inset:auto;width:auto;height:54%;flex:none;border-left:0;border-top:1px solid var(--line);box-shadow:0 -4px 16px #0001}
+ main.sheet:has(aside:not([hidden])) #guide{display:none}
+ main.sheet:has(aside:not([hidden])) .controls{bottom:8px}
  #roomPane h2{font-size:20px}#roomTabs{flex-wrap:nowrap;overflow-x:auto;margin-inline:-12px;padding:0 12px 4px}#roomTabs button{white-space:nowrap}
  .bathCard img{height:74px}}
 #pad{position:absolute;right:12px;bottom:70px;display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(2,46px);gap:4px;touch-action:none;user-select:none}
@@ -189,17 +197,19 @@ header{flex-wrap:wrap}nav{order:3;width:100%;padding:2px}nav button{flex:1}aside
 #pad button{border-radius:10px;background:#fffffbf2;box-shadow:0 2px 10px #0002;font-size:17px;padding:0}
 #pad [data-k=w]{grid-column:2}#pad [data-k=arrowleft]{grid-row:2;grid-column:1}#pad [data-k=s]{grid-row:2;grid-column:2}#pad [data-k=arrowright]{grid-row:2;grid-column:3}
 
-#roomSections{margin:12px 0 16px}
+#roomSections{margin:0 0 14px}
 #storeGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-#storeBrowser h3{font:normal 21px Georgia,serif;letter-spacing:-.5px;margin:6px 0 12px}
-#storeClear{font-size:12px;text-decoration:underline;padding:4px}
-#storeSummary{font-weight:600;font-size:12px;margin:16px 0 9px}
+#storeClear{font-size:12px;text-decoration:underline;padding:4px;white-space:nowrap}
+#storeStatus{margin:12px 0 9px}#storeSummary{font-weight:600;font-size:12px}
+#storeFind{gap:6px}#storeFind #storeCategory{width:42%;flex:none}
+#storeMore{margin:2px 0 0;font-size:12px}#storeMore summary{font-weight:500;color:#30544a;font-size:12px;padding:4px 0}
+#storeMore select{margin-top:6px}
 #storeBrowser .grid3,#storeBrowser #storeHint{margin:8px 0}
 #storeBrowser label{color:var(--quiet);font-size:12px}
 #storeBrowser .row{margin:4px 0 6px}
 #storeBrowser #storeTarget{background:#ebf1ea;margin-top:4px}
 #storeBrowser select,#storeBrowser input:not([type=checkbox]){padding:8px;font-size:13px;min-width:0;border-radius:6px;background:white;border:1px solid var(--line)}
-#storeQuery{width:100%;margin:5px 0 8px;cursor:text}
+#storeQuery{width:100%;margin:0;cursor:text}
 #storeActions{margin-top:6px}
 #storeActions button,#moreStorage{border:1px solid #b7c8bd;font-size:12px;flex:1;color:var(--pine);padding:7px}
 #moreStorage{margin-top:9px;width:100%;background:#ecf0e9}
@@ -231,10 +241,100 @@ header{flex-wrap:wrap}nav{order:3;width:100%;padding:2px}nav button{flex:1}aside
 @media(max-width:900px){#stage:has(#lighting:not([hidden])) #guide{display:none}}
 @media(max-width:560px){.controls #fit,.controls #hd svg{display:none}.controls{gap:1px}.controls #hd,.controls #saveHD{padding:7px}.controls #saveHD{min-width:79px}}
 @media(max-width:365px){.controls{right:4px;bottom:5px}.controls #lighting{width:77px}.controls button{padding:5px}}
+#photoTools{position:absolute;top:15px;left:15px;display:flex;align-items:center;background:#faf9f5f5;box-shadow:0 2px 12px #21190a20;padding:4px;border-radius:10px;gap:4px}
+#photoTools select,#photoTools button{font-size:12px;font-weight:600;border:0;border-radius:7px;min-height:34px}
+#photoTools select{width:162px;background-color:transparent}
+#photoTools button,#tour{background:var(--pine);color:white}
+#tour{margin-top:8px;width:100%}
+@media(max-width:470px){#photoTools{top:8px;left:8px;max-width:calc(100% - 16px)}#photoTools select{width:144px}#photoTools button{padding-inline:8px}}
+#photoTools{max-width:calc(100% - 24px)}
+#photoTools #swapHD{border:1px solid #c1cdc4;padding-inline:12px}
+#quickSwap{position:absolute;top:65px;left:15px;width:min(540px,calc(100% - 30px));background:#faf9f5f7;border:1px solid #deded5;border-radius:12px;padding:10px;box-shadow:0 5px 25px #24241b26;z-index:2}
+#quickSwap .row{gap:6px;margin:0 0 9px}
+#quickSwap .row button{padding:6px 10px;flex:none}
+#quickSwap .row button.step{font-size:20px;padding:0;width:30px;height:32px;line-height:1}
+#quickSwap .row button:disabled{opacity:.4}
+#quickTarget{flex:1;min-width:0;width:auto;font-size:13px;background-color:white}
+#quickCards{display:flex;gap:8px;overflow:auto;padding-bottom:5px;scroll-snap-type:x proximity}
+#quickCards button{flex:0 0 136px;scroll-snap-align:start}
+#quickCards img{height:76px}
+#quickCards span{font-size:11px}
+#stage.photograph #toast{top:auto;bottom:79px}
+@media(max-width:470px){
+ #photoTools{max-width:calc(100% - 16px)}
+ #photoTools select{width:139px;min-width:0;flex-shrink:1}
+ #photoTools button{white-space:nowrap;padding-inline:6px;font-size:11px}
+ #quickSwap{top:57px;left:8px;width:calc(100% - 16px)}
+ #quickCards button{flex-basis:122px}
+}
+@media(max-height:535px){#quickCards img{height:43px}#quickCards .price{display:none}#quickSwap{max-height:calc(100% - 110px);overflow:auto}}
+/* Layout ideas */
+#ideaHead{margin:0 0 10px}#ideaHead .tabs{flex:1}
+#ideasPane #layoutTabs,#ideasPane #storageTabs{border:0;background:none;padding:0;flex-wrap:wrap;gap:4px;margin:0 0 4px;border-radius:0}
+#ideasPane #layoutTabs button,#ideasPane #storageTabs button{flex:none;font-size:12px;padding:6px 10px;border:1px solid var(--line);border-radius:14px}
+#ideasPane #layoutTabs button[aria-pressed=true],#ideasPane #storageTabs button[aria-pressed=true]{border-color:var(--pine)}
+#ideasPane .tabs button{font-size:12px;padding-inline:2px;white-space:nowrap;flex:1 1 auto}
+#ideasPane .proposal img{width:44px;height:52px;object-fit:contain;flex:none}
+#ideasPane.storing #ideaDetail{border:1px solid #d5dfd6;border-radius:10px;padding:12px;margin-top:12px;background:#f3f6f1}
+#ideasPane.storing #ideaTrade{margin-bottom:0}
+#ideasPane.storing #ideaActions{flex-wrap:wrap}
+#ideasPane.storing #ideaActions button{padding:9px 6px}
+#ideasPane.storing #ideaMeasure{border:1px solid #9ab5a9;color:#214e42;background:white}
+#ideasPane.storing #ideaJump{display:block}
+#ideasPane.storing #ideaCards{margin-top:8px}
+#casePager{display:flex;align-items:center;justify-content:space-between;margin:12px 0 -4px}
+#casePager span{font-size:12px;color:#5c675f;font-variant-numeric:tabular-nums}
+#casePager button{color:#285949;font-size:12px;border:1px solid var(--line);background:#fff;padding:6px 10px}
+#casePager button:hover{background:#e7eee7}
+#ideasPane #ideaGroup{margin:10px 0 4px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:600}
+@media(max-width:1250px){#ideasPane .tabs button{font-size:11px;padding-inline:1px}#ideasPane .tabs{gap:1px}}
+#ideaClearance{background:#e7eee7;padding:8px 10px;border-radius:7px;font-size:12px;line-height:1.4;color:#214e42;margin:7px 0}
+#ideaTrial{display:flex;gap:5px}
+#ideaTrial button{flex:1;padding:8px 4px;font-size:12px;border:1px solid #9ab5a9;color:#214e42}
+#ideasPane p{font-size:13px;line-height:1.42;margin:7px 0;color:#4c5751}
+#ideaJump{display:none;background:#f0eee5;color:#285949;font-size:13px;padding:6px 9px;margin-left:auto;white-space:nowrap}
+#ideaCards{display:grid;gap:7px;margin:12px 0}
+#ideasPane .proposal{display:flex;gap:10px;align-items:center;padding:7px 9px;border:1px solid var(--line);text-align:left;background:white;color:var(--ink);border-radius:10px}
+#ideasPane .proposal:hover{border-color:#80a095}
+#ideasPane .proposal[aria-pressed=true]{background:#e7eee7;border-color:#366755;box-shadow:inset 3px 0 #366755}
+.proposal svg{width:44px;height:52px;flex:none;stroke:none;stroke-width:0}
+.proposal>span{flex:1;min-width:0}
+.proposal strong{display:block;font-size:13.5px;line-height:1.22}
+.proposal span span{display:block;color:#59645d;font-size:12px;font-weight:400;margin-top:4px}
+.proposal b{font-size:13px;font-variant-numeric:tabular-nums;color:#7d4628;max-width:66px;text-align:right}
+#ideaMetric{font-size:18px;font-family:Georgia,serif;line-height:1.2}
+#ideasPane #ideaTrade{border-left:2px solid #bb8763;padding-left:9px;font-size:12px}
+#ideaActions{display:flex;gap:5px;margin:12px 0}
+#ideaActions button{flex:1;background:#eeeee8;padding:9px 4px;font-size:12px;white-space:nowrap}
+#ideaActions #ideasHd{background:var(--pine);color:white}
+#ideaBudget{margin:10px 0;background:#f0eee5;padding:12px;border-radius:10px}
+#ideaBudget .row{margin-top:0}
+#ideaTotal{font:normal 22px/1.1 Georgia,serif}
+#ideaItems>div,#ideaInstall{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:12px;margin:7px 0}
+#ideaBudget a{color:#285949;text-underline-offset:3px}#ideaInstall b{white-space:nowrap}
+#ideasPane #ideaRooms{font-size:12px;margin:5px 0 10px}
+#ideasPane .ideaFine{font-size:11.5px;color:#67685c;margin-bottom:0}
+#ideasRestore{width:100%;border:1px solid var(--line);font-size:12px}
+main:has(#ideasPane:not([hidden])) #guide{display:none}
+@media(max-height:960px),(max-width:800px){
+ #ideaJump:not([hidden]){display:block}
+ #ideaCards{margin:8px 0;gap:5px}
+ #ideasPane .proposal{padding:5px 8px;gap:8px}
+ .proposal svg{height:40px;width:36px}
+ #ideasPane p{margin:5px 0}
+ #ideaActions{margin:8px 0}
+}
+@media(max-width:800px){
+ #ideasPane .proposal{padding:6px 9px}
+ .proposal svg{height:40px;width:38px}
+ #ideaCards{margin:8px 0}
+ nav button{min-width:0;white-space:nowrap;font-size:12px;padding-inline:2px}
+}
+@media(max-width:390px){nav button{font-size:11px}#ideasPane .proposal{gap:7px}}
 </style></head>
 <body>
 <header><div class="brand"><svg viewBox="0 0 40 44"><path d="M2 11 22 2l16 7v23l-20 10-16-8zM2 11l16 7 20-9M18 18v24M9 14v-6l13 6 9-4V6M9 14v16l9 4 13-6V13M22 17v15"/></svg>
-<div><small>Interior studio &nbsp; / &nbsp; 03</small><h1>2CC studio</h1></div></div>
+<h1>2CC studio</h1></div>
 <nav aria-label="View">
 <button id="orbit" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5v10l-10 5-10-5zM2 7l10 5 10-5M12 12v10"/></svg>3D view</button>
 <button id="plan"><svg viewBox="0 0 24 24"><path d="M3 3h18v18H3zM3 15h5m3 0h10M13 3v8m0 4v6"/></svg>Plan</button>
@@ -242,30 +342,66 @@ header{flex-wrap:wrap}nav{order:3;width:100%;padding:2px}nav button{flex:1}aside
 <div class="tools"><button id="undo" title="Undo (Ctrl + Z)" aria-label="Undo" disabled><svg viewBox="0 0 24 24"><path d="M8 5 3 10l5 5M3 10h11a6 6 0 0 1 0 12"/></svg></button>
 <button id="redo" disabled title="Redo (Ctrl + Shift + Z)" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m16 5 5 5-5 5m5-5H10a6 6 0 0 0 0 12"/></svg></button>
 <button id="saveMix" class="primary">Save</button><button id="panel" aria-expanded="true">Hide panel</button></div></header>
-<main><div id="stage"><canvas id="view" tabindex="0" aria-label="Interactive 3D apartment"></canvas><canvas id="overlay"></canvas>
+<main id="app"><div id="stage"><canvas id="view" tabindex="0" aria-label="Interactive 3D apartment"></canvas><canvas id="overlay"></canvas>
 <div id="roomViews" hidden></div>
-<div id="pad" hidden aria-label="Walk controls"><button data-k="w" aria-label="Walk forward">▲</button><button data-k="arrowleft" aria-label="Turn left">◀</button><button data-k="s" aria-label="Walk back">▼</button><button data-k="arrowright" aria-label="Turn right">▶</button></div><div id="stamp">Cutaway &nbsp; / &nbsp; First floor</div><div id="guide"></div>
-<div class="controls"><button id="hd" aria-pressed="false" title="View the room at eye level with high-resolution lighting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4v14H3Z"/><circle cx="12" cy="13" r="4"/></svg>HD view</button><button id="saveHD" hidden disabled>Rendering…</button><select id="lighting" aria-label="Lighting" title="Illustrative lighting"><option>Sunlight</option><option>Soft sky</option><option>Lamplight</option></select><button id="minus" title="Zoom out" aria-label="Zoom out">−</button><button id="fit">Reset view</button><button id="plus" title="Zoom in" aria-label="Zoom in">+</button></div>
+<div id="photoTools" hidden>
+<select id="photoAngle" aria-label="Advert camera angle" title="Change viewpoint and keep your layout">
+<option>Photo angles</option><option>1 · Living room</option><option>2 · TV wall</option><option>3 · Kitchen</option><option>4 · Breakfast bar</option><option>5 · Bedroom</option><option>6 · Study</option><option>7 · Sofa front</option>
+</select>
+<button id="listedLayout" title="Switch to the furniture, fittings and soft daylight from the listing">Use listed layout</button>
+<button id="swapHD" aria-pressed="false" aria-controls="quickSwap">Swap</button>
+</div>
+<section id="quickSwap" hidden aria-label="Swap in HD">
+<div class="row"><select id="quickTarget" aria-label="Item to swap"></select>
+<button id="quickPrev" class="step" aria-label="Previous choices">‹</button>
+<button id="quickNext" class="step" aria-label="More choices">›</button><button id="quickClose" aria-label="Close swaps">Done</button></div>
+<div id="quickCards"></div>
+</section>
+<div id="pad" hidden aria-label="Walk controls"><button data-k="w" aria-label="Walk forward">▲</button><button data-k="arrowleft" aria-label="Turn left">◀</button><button data-k="s" aria-label="Walk back">▼</button><button data-k="arrowright" aria-label="Turn right">▶</button></div><div id="stamp">Cutaway &nbsp; / &nbsp; First floor</div><select id="walkRoom" hidden aria-label="Go to room" title="Go to room"></select><div id="guide"></div>
+<div class="controls"><button id="hd" aria-pressed="false" title="View the room at eye level with high-resolution lighting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4v14H3Z"/><circle cx="12" cy="13" r="4"/></svg>HD view</button><button id="saveHD" hidden disabled>Rendering…</button><select id="lighting" aria-label="Lighting" title="Illustrative lighting"><option>Sunlight</option><option>Soft sky</option><option>Lamplight</option></select><button id="minus" hidden title="Zoom out" aria-label="Zoom out">−</button><button id="fit">Reset view</button><button id="plus" hidden title="Zoom in" aria-label="Zoom in">+</button></div>
 <canvas id="map" width="220" height="258" hidden></canvas><div id="toast" role="status"></div><div id="msg">Preparing the apartment…</div></div>
-<aside id="sidebar"><div id="roomPane" class="pane" hidden>
-<div class="split"><div><small>Room studio</small><h2 id="roomTitle"></h2></div><button id="closeRoomPanel">View room</button></div>
+<aside id="sidebar">
+<div class="bar" id="normalTabs" aria-label="Panel"><button id="ideas" aria-pressed="false" title="Ready-made layouts for each room, with costs">Ideas</button><button id="browse" aria-pressed="true" title="Swap or add IKEA pieces">Furniture</button><button id="settings" aria-pressed="false" title="Furniture sets, colours and what to show">Style</button><button id="done">Done</button></div>
+<div id="ideasPane" class="pane" aria-label="Layout ideas" hidden>
+<div class="row" id="ideaHead"><div class="tabs" id="ideaMode"><button id="ideaLayouts">Room layouts</button><button id="ideaStorage">Storage ideas</button></div><button id="ideaJump" title="View cost breakdown" hidden></button></div>
+<div class="tabs" id="layoutTabs"><button id="idea-office">Study</button><button id="idea-open">Living</button><button id="idea-tables">Tables</button><button id="idea-bedroom">Bedroom</button><button id="idea-shower">Shower</button></div>
+<div class="tabs" id="storageTabs" hidden><button id="case-bedroom">Bedroom</button><button id="case-walkin">Walk-in</button><button id="case-office">Study</button><button id="case-open">Living</button><button id="case-hall">Hall</button></div>
+<p id="ideaPrompt">Choose a plan to try it in this room. Choose another room to combine layouts.</p>
+<div id="layoutChoices"><div id="ideaCards"></div></div>
+<div id="casePager" hidden><button id="casePrev">‹ Previous</button><span id="caseIndex"></span><button id="caseNext">Next ›</button></div>
+<div id="ideaDetail"><div id="ideaMetric"></div><div id="ideaClearance" aria-live="polite"></div><div id="ideaTrial"><button id="ideasPull">Pull chairs out 30 cm</button><button id="ideasVariant">Try dining tables</button></div><p id="ideaStory"></p><p id="ideaTrade"></p></div>
+<div id="ideaActions"><button id="ideasHd">See in HD</button><button id="ideaMeasure" hidden>Check space</button><button id="ideasFlat">Whole flat</button><button id="ideasEdit">Edit room</button></div>
+<p id="caseHelp" hidden>Dashed areas show clear floor with fronts closed. Leave space to open doors and drawers and stand back. Measurements are approximate.</p>
+<p id="ideaGroup" hidden></p><div id="storageChoices"></div>
+<div id="ideaBudget" aria-live="polite">
+<div class="row"><small id="ideaCount"></small><strong id="ideaTotal"></strong></div>
+<p id="ideaRooms"></p>
+<div id="ideaItems"></div>
+<div id="ideaInstall"><a href="https://hausio.co.uk/tv-mounting-london" target="_blank" rel="noopener noreferrer">TV remounting · 3–4 h labour</a><b id="installCost"></b></div>
+<p class="ideaFine">Assumes reuse of advertised furniture. IKEA UK prices, 18 Dec 2026. Excludes delivery, assembly, electronics, removal, electrical work, plumbing and bathroom installation.</p>
+</div>
+<button id="ideasRestore">Restore my starting layout</button>
+<p class="ideaFine">A choice changes this room only. Undo steps back one change.</p>
+</div>
+<div id="roomPane" class="pane" hidden>
 <div id="roomTabs" role="tablist" aria-label="Rooms"></div>
 <div class="tabs" id="roomSections"><button id="detailsTab" aria-pressed="true">Room items</button><button id="storageTab">IKEA storage</button></div>
 <div id="storeBrowser" hidden>
-<div class="split"><h3>Storage &amp; cabinets</h3><button id="storeClear">Clear filters</button></div>
 <label for="storeTarget">Placement</label><select id="storeTarget"></select>
 <div class="actions" id="storeActions" hidden><button id="storeTurn">↻ Rotate</button><button id="storeCopy">+ Copy</button><button id="storeRemove">Remove</button></div>
 <details id="caseEdit" hidden><summary id="storeMessage"></summary>
 <form id="caseForm"><p>Try an unlisted size by scaling this design. Custom dimensions have no IKEA price.</p>
 <div class="grid3"><label>Width (cm)<input id="caseW" required type="number" step="0.1" min="10" max="400"></label><label>Depth (cm)<input id="caseD" required type="number" step="0.1" min="10" max="200"></label><label>Height (cm)<input id="caseH" required type="number" step="0.1" min="10" max="236"></label></div><button>Apply custom size</button></form></details>
 <p id="storeHint"></p>
-<input type="search" id="storeQuery" aria-label="Search IKEA storage" placeholder="Search BILLY, oak, glass…">
-<div class="split"><select id="storeCategory" aria-label="Storage category"><option value="">All types</option></select>
-<select id="storeOrder" aria-label="Sort storage"><option value="">Sort by type</option><option value="price">Lowest price</option><option value="width">Narrowest</option><option value="depth">Shallowest</option></select></div>
+<div class="split" id="storeFind"><input type="search" id="storeQuery" aria-label="Search IKEA storage" placeholder="Search BILLY, oak, glass…"><select id="storeCategory" aria-label="Storage category"><option value="">All types</option></select></div>
+<details id="storeMore"><summary>More filters</summary>
+<select id="storeOrder" aria-label="Sort storage"><option value="">Sort by type</option><option value="price">Lowest price</option><option value="width">Narrowest</option><option value="depth">Shallowest</option></select>
 <div class="grid3"><label>Max W (cm)<input id="storeWidth" min="1" step="any" type="number" placeholder="Any"></label><label>Max D (cm)<input id="storeDepth" min="1" step="any" type="number" placeholder="Any"></label><label>Max H (cm)<input id="storeHeight" min="1" step="any" type="number" placeholder="Any"></label></div>
 <label class="row">Only show clear placements<input id="clearOnly" type="checkbox"></label>
-<p class="help">Checks floor space. Allow for doors, fixings, sockets and installation clearances.</p>
-<div id="storeSummary" role="status"></div><div id="storeGrid"></div>
+<p class="help">Checks floor space only. Allow for doors, fixings, sockets and installation clearances.</p>
+</details>
+<div class="split" id="storeStatus"><div id="storeSummary" role="status"></div><button id="storeClear">Clear filters</button></div>
+<div id="storeGrid"></div>
 </div>
 <div id="roomDetails">
 <section id="splitBlock" hidden>
@@ -273,20 +409,19 @@ header{flex-wrap:wrap}nav{order:3;width:100%;padding:2px}nav button{flex:1}aside
 <label id="splitRow"><span class="split">Kitchen ends, along the sink wall<output id="splitValue"></output></span>
 <input type="range" id="splitLine" min="150" max="500" step="1"></label>
 </section>
-<section id="layoutBlock" hidden>
-<div class="split"><h3>Dining layouts</h3><div id="partyTabs" class="smalltabs" role="group" aria-label="Setup">
+<details id="layoutBlock" hidden><summary>Dining for guests <span>layouts and space check</span></summary>
+<div class="split"><p class="help">Ways to seat six, everyday and on a guest night.</p><div id="partyTabs" class="smalltabs" role="group" aria-label="Setup">
 <button type="button" data-mode="everyday">Everyday</button><button type="button" data-mode="guests">Guests</button></div></div>
-<p class="help">Ways to seat six. Pick one, then switch between the everyday setup and the guest-night setup.</p>
 <div id="layoutCards"></div>
 <h4>Space check <span>for what is in the room now</span></h4>
 <dl id="spaceCheck"></dl>
-</section>
+</details>
 <div id="bathTools"><select id="bathScheme" aria-label="Shower room designs"></select>
 <section id="finishes">
 <div class="split"><span>Feature tiles</span><div id="tileOptions" class="bathSwatches"></div></div>
 <div class="split"><span>Metalwork</span><div id="metalOptions" class="bathSwatches"></div></div>
 </section></div>
-<p class="help" id="itemsHelp">Everything in this room. Select one to see its IKEA alternatives, or click it in the view.</p>
+<p class="help" id="itemsHelp">Select an item here or in the view to see its IKEA alternatives.</p>
 <div id="itemSlots"></div>
 <div class="split bathHead"><h2 id="itemTitle"></h2><span id="itemCurrent"></span></div>
 <div class="split"><p class="help" id="itemHelp">Select a design to swap it in.</p><a id="itemLink" target="_blank" rel="noopener noreferrer" hidden>IKEA UK ↗</a></div>
@@ -297,9 +432,8 @@ header{flex-wrap:wrap}nav{order:3;width:100%;padding:2px}nav button{flex:1}aside
 <div id="itemGrid"></div>
 <section id="addBlock"><div class="split"><h2>Add an IKEA piece</h2><select id="addCategory" aria-label="Category to add"></select></div><div id="addGrid"></div></section>
 </div>
-<div class="split bathActions"><button id="restoreRoom">Restore saved</button><button id="exportRoom">Export flat (.glb)</button></div>
-<p>Save and restore apply to the whole flat. IKEA names, sizes and prices are from IKEA UK on 17/12/2026; shapes and colours are approximate. Check the room, door swings and services before ordering.</p>
-</div><div class="bar" id="normalTabs"><button id="browse" aria-pressed="true">Furniture</button><button id="settings" aria-pressed="false">Layout &amp; colours</button><button id="done">Done</button></div>
+<p class="fine">IKEA UK names, sizes and prices as of 17/12/2026. Shapes and colours are approximate. Check the room, door swings and services before ordering.</p>
+</div>
 <div id="furniture" class="pane">
 <div id="picked">
 <div class="split"><small>Selected</small><select id="selection" aria-label="Select a piece in the apartment" title="Select a piece in the apartment"></select></div>
@@ -311,39 +445,40 @@ header{flex-wrap:wrap}nav{order:3;width:100%;padding:2px}nav button{flex:1}aside
 <div class="grid3"><label>Across (cm)<input id="posX" type="number" step="1"></label><label>Down (cm)<input id="posZ" type="number" step="1"></label><label>Angle (°)<input id="angle" type="number" step="1"></label></div>
 <p>From the plan’s top left. Use arrow keys to move by 1 cm or Shift + arrow for 10 cm.</p></details></div>
 <p id="pickHelp" hidden>Select a piece in the view or choose one above to swap it.</p></div>
-<div class="picker"><h2>IKEA UK</h2>
-<select id="category" aria-label="Filter catalogue"><option>All pieces</option><option>Dining</option><option>Chairs</option><option>Benches</option><option>Sofas</option><option>Armchairs</option><option>Coffee</option><option>Side</option><option>Media</option><option>Rugs</option><option>Beds</option><option>Bedside</option><option>Desks</option><option>Office chairs</option></select></div>
-<div id="lookup"><input type="search" id="query" aria-label="Search catalogue" placeholder="Search name or finish"><button id="customTable">+ Custom table</button></div>
-<p class="help">Drag a picture onto the floor or use Add. Swap replaces the selected piece in place.</p>
+<div id="lookup"><input type="search" id="query" aria-label="Search catalogue" placeholder="Search IKEA UK"><select id="category" aria-label="Filter catalogue"><option>All pieces</option><option>Dining</option><option>Chairs</option><option>Benches</option><option>Sofas</option><option>Armchairs</option><option>Coffee</option><option>Side</option><option>Media</option><option>Rugs</option><option>Beds</option><option>Bedside</option><option>Desks</option><option>Office chairs</option></select></div>
+<p class="help">Drag a picture onto the floor to add it. Swap replaces the selected piece.</p>
+<div id="products"></div><p id="noProducts" hidden>No matching pieces. Try another name or clear the filter.</p>
+<button id="customTable" class="link">Need another size? Make a custom table</button>
 <form id="tableForm" hidden>
 <div class="split"><select id="shape" aria-label="Table shape"><option>Rectangular</option><option>Round</option></select><select id="finish" aria-label="Table finish"><option>Oak</option><option>Black</option></select></div>
 <div class="grid3"><label><span id="widthName">Width</span> (cm)<input id="customW" required type="number" min="30" max="320" value="100"></label><label>Depth (cm)<input id="customD" required type="number" min="30" max="220" value="65"></label><label>Height (cm)<input id="customH" required type="number" min="20" max="120" value="75"></label></div>
 <div class="actions"><button type="submit">Add table</button><button type="submit" id="customSwap" class="primary">Swap selected</button></div>
 <p>Custom sizes scale the whole model, including the legs.</p></form>
-<div id="products"></div><p id="noProducts" hidden>No matching pieces. Try another name or clear the filter.</p>
-<p>Independent scale models based on IKEA UK measurements. Select a product name to see the original. Check clearances on site.</p>
+<p class="fine">Independent scale models based on IKEA UK measurements. Select a product name to see the original. Check clearances on site.</p>
 </div>
 <div class="pane" id="layout" hidden>
-<section><small>Model</small><h2>Room layout</h2>
+<section id="design"><h2>Furniture set</h2>
+<select id="scheme" aria-label="Choose a furniture set">
+<option>As listed</option><option>More floor space</option><option>Relaxed evenings</option><option>Work &amp; guests</option><option>Guest bedroom</option><option selected>Light oak &amp; sage</option><option disabled>Custom mix</option></select>
+<p id="notes"></p>
+<label class="row">TV wall<select id="tvPosition" style="width:57%"><option value="end">By the hall</option><option value="side">Bedroom partition</option><option value="off">No screen</option></select></label>
+<button id="tour">View the listing in HD</button>
+</section>
+<section><h2>Colours</h2><select id="palette" aria-label="Colour palette">
+<option>Listing colours</option><option>Sage &amp; oak</option><option>Clay &amp; walnut</option><option>Chalk &amp; ink</option><option disabled>Custom</option></select>
+<div class="row" id="swatches"></div></section>
+<section><h2>Show</h2>
 <div class="tabs"><button id="furnished" aria-pressed="true">Furnished</button><button id="empty">Empty</button></div>
 <label class="row" id="wallRow">Wall height<select id="walls" style="width:115px"><option value=".92">Cutaway</option><option value=".24">Low</option><option value="2.36">Full</option></select></label>
 <label class="row">Table styling &amp; cushions<input id="styling" type="checkbox" checked></label>
 <label class="row">Fitted storage<input id="storage" type="checkbox" checked></label>
 <label class="row" id="labelRow" hidden>Room labels<input id="labels" type="checkbox" checked></label>
 <button id="ruler" aria-pressed="false">Measure on plan</button></section>
-<section id="design"><small>Furniture</small><h2>Compare layouts</h2>
-<select id="scheme" aria-label="Choose a layout">
-<option>As listed</option><option>More floor space</option><option>Relaxed evenings</option><option>Work &amp; guests</option><option>Guest bedroom</option><option selected>Light oak &amp; sage</option><option disabled>Custom mix</option></select>
-<p id="notes"></p>
+<section id="files"><div class="row"><button id="recall">Restore saved</button><button id="download">Export 3D (.glb)</button></div><p id="notice" aria-live="polite"></p>
 <details id="edit"><summary>Original furniture groups</summary><div id="catalog"></div><p>Sizes in cm. Bed sizes refer to mattresses. The frames add a few centimetres.</p></details>
-<div class="row"><button id="recall">Restore saved</button><button id="download">Export 3D (.glb)</button></div><p id="notice" aria-live="polite"></p></section>
-<section><small>Finishes</small><h2>Colour study</h2><select id="palette" aria-label="Colour palette">
-<option>Listing colours</option><option>Sage &amp; oak</option><option>Clay &amp; walnut</option><option>Chalk &amp; ink</option><option disabled>Custom</option></select>
-<div class="row" id="swatches"></div></section>
-<section><small>Walk through</small><div id="rooms" style="margin-top:7px"></div>
-<p>Approximate dimensions in metres. The angled wall changes the depth of both front rooms.</p></section>
-<section><small>Source notes</small><p>Based on three estate agent plans and photos. Ceiling height set to 2.36 m throughout. Check dimensions on site before ordering.</p></section>
-</div></aside></main>
+<p class="fine">Based on three estate agent plans and photos, with a 2.36 m ceiling throughout. Dimensions are approximate: check on site before ordering.</p></section>
+</div></aside>
+</main>
 <script>
 'use strict';
 const encoded='__SCENE__',objects=__OBJECTS__,outline=__OUTLINE__;

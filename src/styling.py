@@ -13,6 +13,33 @@ mat('Clementine','eb912b',23)
 mat('Coffee','503329',9)
 mat('Glazed porcelain','f7f2eb',22)
 
+def dress_cabinets():
+    """Optional objects above the measured cabinet tops, excluded from sizes."""
+    for key in ('stork3','stork5','vihals6','ivar30'):
+        spec=catalogue['stock:st-'+key]
+        y=spec['h']
+        name,layer='Styling | '+spec['name'],'dress:st-'+key
+        if key!='stork5':
+            # A few bound books at one end and a stoneware vase at the other.
+            group(name,layer,(-spec['w']*.25+.10,-.058),-.079)
+            books(y)
+            group(name,layer,(spec['w']*.235,-.015))
+            turned('Stoneware',[(y+u,r) for u,r in [
+                (0,.055),(.006,.061),(.041,.077),(.092,.074),(.124,.062),
+                (.148,.035),(.171,.031),(.178,.033),(.178,.026),(.146,.026)]],36)
+            cyl('Shadow',0,0,y+.147,y+.149,.026)
+            foliage(0,0,y+.149,.73 if key=='stork3' else .92)
+        if key in ('vihals6','stork5'):
+            # Small brass-rimmed tray, perfume bottle and a lidded cosmetic jar.
+            group(name,layer,(0,.016))
+            cyl('Natural oak',0,0,y,y+.012,.112,.12,48)
+            turned('Brass',[(y+.012,.12),(y+.021,.119),(y+.021,.115),(y+.012,.115)],48)
+            box('Stoneware',-.04,y+.058,-.023,.056,.092,.046,.009)
+            cyl('Brass',-.04,-.023,y+.104,y+.113,.012)
+            cyl('Ink',-.04,-.023,y+.113,y+.137,.017)
+            cyl('Glazed porcelain',.035,.031,y+.012,y+.052,.038,.04,36)
+            cyl('Brass',.035,.031,y+.052,y+.065,.041,.04,36)
+
 def foliage(x,z,y,scale=1):
     for i in range(8):
         a=i*2.4

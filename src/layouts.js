@@ -139,9 +139,8 @@ function spaceCheck(list=pieces){
    }
    chairRoom=min(chairRoom,gap);
  }
- // Sofa front to the television, for a sofa that faces it.
- const sofa=here.find(p=>isSofa(p)&&Math.abs(((p.a%360)+360)%360)<1);
- const tv=sofa?TV_FACE-(sofa.z+dimensions(sofa).d/2):null;
+ // Use the wall and the actual facing of the sofa.
+ const tv=tvDistance(here);
  // Anything in the door's swing?
  const swing=here.some(p=>footprints(p).some(b=>{
    for(let t=0;t<=1;t+=.1)for(let r=.1;r<=DOOR_LEAF;r+=.1){
@@ -167,7 +166,7 @@ const LAYOUTS=[
  {id:'window',name:'Bench by the window',note:'A white extendable table with a storage bench on the window side, so the walkway past it stays wide. The lowest cost.',
   everyday:[...LOUNGE(3.65),['stock:low',1.38,5.215,0],['stock:vihals',1.55,2.95,90],['stock:skogsta-bench',1.1,2.95,-90],
     ['stock:chair',2.075,2.65,90],['stock:chair',2.075,3.25,90],['stock:tray',2.43,4.35,0]],
-  guests:[...LOUNGE(4.35),['stock:low',2.525,4.85,90],['stock:tray',.38,4.1,0],['stock:vihals-ext',1.55,3.15,90],['stock:skogsta-bench',.95,2.95,-90],
+  guests:[...LOUNGE(4.35),['stock:low',2.525,4.85,90],['stock:tray',.38,3.84,0],['stock:vihals-ext',1.55,3.15,90],['stock:skogsta-bench',.95,2.95,-90],
     ['stock:froesvi',.925,3.8,-90],['stock:chair',2.175,2.6,90],['stock:chair',2.175,3.15,90],['stock:froesvi',2.175,3.75,90]]},
  {id:'sofa',name:'Bench against the sofa',note:'The table runs across the room. A bench tucks under it on the sofa side, and the sofa stays closest to where it is now.',
   everyday:[...LOUNGE(3.9),['stock:tray',2.43,4.45,0],['stock:alhult',2.08,3.0,0],
@@ -204,6 +203,7 @@ function applyLayout(id,mode){
  const l=LAYOUTS.find(l=>l.id===id),list=layoutPieces(l,mode);
  const first=studioRoom!=='open';
  commit(()=>{
+   tvWall='end';
    pieces=pieces.filter(p=>!inOpenArea(p)||stored(p)).concat(list);
    current=list.find(p=>isTable(p))||null;roomSel=null;split={...split,open:true};
  },false);

@@ -20,13 +20,40 @@ const rooms=[
  ['Kitchen','L-shaped',2.84,3.46,-.58,.23],
  ['Main bedroom','5.28 × 3.02',4.16,5.34,.42,.19],
  ['Walk-in wardrobe','Off bedroom',5.22,2.41,1.56,.10],
- ['Office / bed 2','2.87 × 2.44',2.13,6.64,-2.46,.24],
+ ['Office / bed 2','2.88 × 2.44',2.13,6.64,-2.46,.24],
  ['Shower room','',3.94,7.62,-2.67,.25],
  ['Entrance hall','',6.22,6.73,-PI/2,.08]
 ];
+// Approximate lens fits to corners of windows, worktops, cabinetry and furniture.
+// Room, x, eye height, z, yaw, vertical shift as an angle, focal length in a 626 px frame.
+const photoAngles=[
+ [0,2.92,1.12,5.51,-.865,.008,267],
+ [0,3.30,1.14,2.855,-2.414,.001,451],
+ [1,3.14,1.20,2.16,-.87,.032,321],
+ [1,2.564,1.26,1.70,-1.632,.042,294],
+ [2,4.15,1.41,5.20,.832,.086,284],
+ [4,2.08,1.223,6.49,-2.493,.057,385],
+ [0,1.575,1.015,5.599,-.012,-.079,416]
+];
+let photoIndex=-1,eyeHeight=1.55;
+function photoLensFit(aspect){
+ return photoIndex<0?1:clamp(aspect/(858/626),.76,1.24);
+}
+function photoView(i){
+ if(i<0){reset('walk',walkIndex);view.focus();return}
+ const [room,x,y,z,angle,shift,lens]=photoAngles[i];
+ reset('walk',room);
+ photoIndex=i;$('photoAngle').selectedIndex=i+1;closeHDSwap();
+ walkPos=[x,z];eyeHeight=y;yaw=angle;pitch=shift;
+ zoom=lens*Math.tan(PI*.19)/313;
+ ensureStanding();
+ if(!hd)setHD(true);
+ update();view.focus();
+}
+$('photoAngle').onchange=()=>photoView($('photoAngle').selectedIndex-1);
 const swatches=['Plaster','Floor','Cabinets'];
 // Palette 0 follows the listing photos: off-white walls, pale oak boards, latte kitchen.
-const palettes=[['#eeece6','#d8cbb6','#d2c3b3'],['#e7e6d9','#c5a380','#768577'],['#eed9cb','#936d51','#a96149'],['#f1f1ec','#dbcdb8','#354d58']];
+const palettes=[['#eeece6','#d8cbb6','#c7afa0'],['#e7e6d9','#c5a380','#768577'],['#eed9cb','#936d51','#a96149'],['#f1f1ec','#dbcdb8','#354d58']];
 let mode='orbit',yaw,pitch,centre,zoom,walkPos,walkIndex=0,activeFurniture=true,measuring=false,
     points=[],pointer,drag,frame=0,last=0,sceneReady=false,ratio=1,width=1,height=1,span=10,
     parts=[],materials=[],targets=[],keys=new Set();
@@ -87,13 +114,15 @@ function drawMeshes(u,cut,depthOnly,reflection=false){
    const rule=isFit(c)?fitSlots[c.split(':')[1]].cat:c;
    if(depthOnly&&['ceiling','overhead','windows','sills'].includes(rule))return;
    let low=10;
-   if(near.has(item.side)){
+   if(item.hanging==='tv'&&tvWall==='off')return;
+   const hanging=hangingPose(item.hanging);
+   if(near.has(hanging?.side||item.side)){
      // The wall nearest the camera is cut away; anything above the cut goes with it.
      if(hideNear.includes(rule)||item.minY>NEAR_CUT)return;
      low=NEAR_CUT;
    }
-   const {move,turn,size}=pose(it);
-   const elevate=bathOffset(c),top=room?low:(c==='walls'||(c.startsWith('bath:shell:')&&!c.endsWith('floor')))&&cut<2.36?cut:10;
+   const {move,turn,size}=hanging||pose(it);
+   const elevate=bathOffset(c)+rugLift(it),top=room?low:(c==='walls'||(c.startsWith('bath:shell:')&&!c.endsWith('floor')))&&cut<2.36?cut:10;
    const shrink=cut<2.36&&['storage','doors','trim','tall'].includes(rule)?(rule==='trim'?cut/2.42:rule==='doors'?cut/2.7:max(.32,cut/2.36)):1;
    // The path tracer collects the same placed geometry instead of drawing it.
    if(ptCollect){ptCollect.push({item,move,turn,size,elevate,top,shrink});return}
@@ -131,8 +160,15 @@ function drawMeshes(u,cut,depthOnly,reflection=false){
         if(!depthOnly)glass.push([p,it]);
       }else drawPart(p,it,j+1);
     }
-    if(styled&&!it.w&&it.key.startsWith('stock:'))for(const p of byLayer['dress:'+it.key.slice(6)]||[])drawPart(p,it,j+1);
+    for(const p of byLayer[dressingLayer(it)]||[])drawPart(p,it,j+1);
  });
+ if(ptGBuffer&&glass.length){
+    // Resolve the closest pane in the trace pass. Keep the instance transform
+    // for every cupboard and show both sides of frameless glass.
+    gl.disable(gl.CULL_FACE);
+    for(const [p,it] of glass)drawPart(p,it);
+    gl.enable(gl.CULL_FACE);
+ }
  if(glass.length&&!ptCollect&&!ptGBuffer){
     // Blend after all opaque geometry. Keep the selection buffer readable through the screen.
     gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.NONE]);
@@ -256,7 +292,7 @@ async function loadScene(){
     gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,0,offset(id))
    });
    const layer=item.extras.layer;
-   parts.push({category:layer,material:p.material,vao,count:data.accessors[p.indices].count,start:offset(p.indices),
+   parts.push({category:layer,hanging:wallHanging(item.name),material:p.material,vao,count:data.accessors[p.indices].count,start:offset(p.indices),
      pos:offset(p.attributes.POSITION),vertices:data.accessors[p.attributes.POSITION].count,
      side:sideOf(item.name||'',layer),minY:data.accessors[p.attributes.POSITION].min?.[1]??0});
  }
@@ -312,7 +348,11 @@ let refineTimer=0,nextSample=0;
 function setHD(on){
  hd=on;
  $('stage').classList.toggle('photograph',hd);pressed('hd',hd);
- $('saveHD').hidden=!hd;
+ $('saveHD').hidden=$('photoTools').hidden=!hd;
+ closeHDSwap();
+ if(!hd&&photoIndex>=0){
+   photoIndex=-1;eyeHeight=1.55;zoom=1;$('photoAngle').selectedIndex=0;
+ }
  if(hd)panel(false);
  else ptRelease();
  resize();
@@ -402,10 +442,12 @@ function draw(now){
  const shift=walk&&hd?clamp(pitch,-.24,.24):0;
  const tilt=pitch-shift;
  const R=[cos(yaw),0,sin(yaw)],U=[sin(yaw)*sin(tilt),cos(tilt),-cos(yaw)*sin(tilt)],F=[sin(yaw)*cos(tilt),-sin(tilt),-cos(yaw)*cos(tilt)];
- const eye=walk?[walkPos[0],1.55,walkPos[1]]:centre.map((v,i)=>v-17*F[i]);
+ const eye=walk?[walkPos[0],eyeHeight,walkPos[1]]:centre.map((v,i)=>v-17*F[i]);
  const aspect=width/height;
  span=mode==='room'?max(roomSpan[0],roomSpan[1]/aspect)/zoom:(plan?10.6:10.95)*max(1,.98/aspect)/zoom;
- const sy=walk?zoom/Math.tan(PI*.19):2/span;
+ // Preserve the horizontal framing of the source on wider displays.
+ const lensFit=photoLensFit(aspect);
+ const sy=walk?zoom*lensFit/Math.tan(PI*.19):2/span;
  function use({p,u}){
   gl.useProgram(p);gl.uniform3fv(u.eye,eye);gl.uniformMatrix3fv(u.basis,false,[...R,...U,...F]);
   gl.uniform1i(u.perspective,walk);gl.uniform2f(u.scale,sy/aspect,sy);
@@ -498,6 +540,14 @@ function draw(now){
  gl.disable(gl.BLEND);refine(sample);
  ctx.clearRect(0,0,width,height);
  if(plan)annotate();
+ if(ideasOpen&&caseTab){
+   $('caseHelp').hidden=!checkingSpace()||$('ideaMeasure').hidden;
+   $('ideaMeasure').textContent=checkingSpace()?'Back to 3D':'Check space';
+ }
+ if(ideasOpen&&checkingSpace()){
+   if(caseTab)drawCabinetGaps();
+   else if(studioRoom==='office')studyDimensions();
+ }
  if(walk&&!hd)map();
 }
 function move(dx,dz){
@@ -507,7 +557,11 @@ function move(dx,dz){
  if(clear(x,z+dz))z+=dz;
  walkPos=[x,z];
 }
+// The room picker follows the walker from room to room.
+const walkRooms={'Living room':0,'Living / kitchen':0,Kitchen:1,Bedroom:2,Wardrobe:3,Office:4,Shower:5,Hall:6};
 function map(){
+ const here=walkRooms[roomName(...walkPos)];
+ if(here!=null&&$('walkRoom').value!==String(here))$('walkRoom').value=here;
  mini.setTransform(1,0,0,1,0,0);mini.clearRect(0,0,220,258);
  mini.setTransform(23,0,0,23,17,24);
  mini.fillStyle='#e3e3da';mini.beginPath();outline.forEach(([x,z])=>mini.lineTo(x,z));mini.closePath();mini.fill();
@@ -535,7 +589,7 @@ function annotate(){
  if($('labels').checked&&!measuring){
   const big=height/span>50;
   tag([1.76,3.45],'Living / kitchen',big?'5.38 × 3.48 m':'');tag([5.13,3.58],'Main bedroom',big?'5.28 × 3.02 m':'');
-  tag([1.2,7.7],'Office',big?'2.87 × 2.44 m':'');tag([3.45,8.23],'Shower');
+  tag([1.2,7.7],'Office',big?'2.88 × 2.44 m':'');tag([3.45,8.23],'Shower');
   if(big){tag([7.41,2.48],'Walk-in');tag([5.27,6.73],'Hall')}
  }
  if(!measuring||!points.length)return;
@@ -546,13 +600,17 @@ function annotate(){
 }
 
 function reset(next=mode,i=walkIndex,ruler=false){
+ hideIdeas();
+ closeHDSwap();
  if(hd&&next!=='walk')setHD(false);
  mode=next;walkIndex=i;measuring=ruler;points=[];keys.clear();drag=null;zoom=1;
+ photoIndex=-1;eyeHeight=1.55;$('photoAngle').selectedIndex=0;
  const r=rooms[i],walk=mode==='walk',plan=mode==='plan';
  for(let id of ['orbit','plan','walk'])pressed(id,id===mode);
  pressed('roomsTab',mode==='room');
  $('lighting').hidden=plan;$('map').hidden=!walk;$('labelRow').hidden=!plan;$('wallRow').hidden=walk||plan||mode==='room';
  $('stamp').textContent=walk?r[0]:plan?'Plan   /   Approximate':'First floor   /   3D';
+ $('stamp').hidden=walk;$('walkRoom').hidden=!walk;$('walkRoom').value=i;
  view.style.cursor=ruler?'crosshair':walk?'move':'grab';
  $('guide').textContent=walk?'W A S D to move  ·  Drag to look  ·  Esc to exit':ruler?'Click two points  ·  Click again to restart  ·  Esc to exit':plan?'Drag furniture to move · Drag floor to pan':'Drag furniture to move · Drag floor to orbit · Scroll to zoom';
  $('ruler').textContent=ruler?'Finish measuring':'Measure on plan';pressed('ruler',ruler);

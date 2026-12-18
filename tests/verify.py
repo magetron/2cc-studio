@@ -41,6 +41,12 @@ scene = parse(gzip.decompress(base64.b64decode(html.split("const encoded='")[1].
 export = parse((root/'studio.glb').read_bytes())
 layers = Counter(m['extras']['layer'] for m in scene['meshes'])
 assert set(catalogue)<=set(layers)
+def finishes(layer):
+    return {scene['materials'][p['material']]['name'] for m in scene['meshes']
+            if m['extras']['layer']==layer for p in m['primitives']}
+assert 'Hakebo' in finishes('stock:ektorp') and 'Nordvalla' in finishes('stock:strandmon')
+assert all('Woven mesh' in finishes('stock:'+k) for k in ('markus','flintan'))
+assert layers['seat:6'] and finishes('seat:6') != finishes('seat:0')
 assert not re.search(r'__[A-Z]+__',html)
 assert not re.search(r'<(?:script|img)\s[^>]*src="https?:',html)
 garden = html.split("landscape.src='data:image/jpeg;base64,",1)[1].split("'",1)[0]
@@ -52,6 +58,11 @@ for model in (scene,export):
     assert pane['alphaMode']=='BLEND' and pane['doubleSided']
     assert 0 < pane['pbrMetallicRoughness']['baseColorFactor'][3] < 1
 assert (root/'src/shaders.js').read_text(encoding='utf-8-sig') in html
+assert (root/'src/pathtrace.js').read_text(encoding='utf-8-sig') in html
+for layer,material in [('seat:0','Sage slipcover'),('studyChair:0','Graphite upholstery'),
+                       ('bed:0','Quilted ticking'),('rug:0','Antique rug'),('dine:0','Gilt steel')]:
+    assert any(scene['materials'][p['material']]['name']==material for m in scene['meshes']
+               if m['extras']['layer']==layer for p in m['primitives']), (layer,material)
 exported = Counter(m['extras']['layer'] for m in export['meshes'])
 expected = Counter(p['key'] for p in opening)
 for key in catalogue:

@@ -6,6 +6,7 @@ from pathlib import Path
 from math import pi
 from geometry import box, block, mat, rod, cyl, face
 from catalogue import product, catalogue
+from joinery import finger_pull, knob
 import bathroom
 
 records = json.loads((Path(__file__).resolve().parent.parent/'research/ikea-storage.json').read_text(encoding='utf8'))
@@ -47,7 +48,7 @@ def feet(m,w,d,h,wheels=False):
 
 def pull(style,x,y,z):
     if style=='knob':
-        rod('Graphite',(x,y,z),(x,y,z+.019),.009,.014,12)
+        knob(x,y,z)
     elif style=='bar':
         for s in (-1,1):
             box('Graphite',x+s*.056,y,z+.008,.009,.011,.018)
@@ -99,16 +100,24 @@ def drawers(m,w,d,lo,hi,rows,cols=1,handle='slot',centre=0):
         x=centre+(i+.5-cols/2)*w/cols
         for j in range(rows):
             y=lo+pitch*(j+.5)
-            box(m,x,y,d-.03,w/cols-.006,pitch-.006,.018,.002)
-            pull(handle,x,y+(.0 if handle=='bar' else pitch/2-.019),d-.021)
+            if handle=='slot':
+                finger_pull(m,x,y,d-.021,w/cols-.006,pitch-.006)
+            else:
+                box(m,x,y,d-.03,w/cols-.006,pitch-.006,.018,.002)
+                pull(handle,x,y+(.0 if handle=='bar' else pitch/2-.019),d-.021)
 
 
 def books(x,y,z,n=4):
     colours=['Book sage','Linen','Dark stain','Book clay','Wicker']
     for j in range(n):
         h=.159+.014*((3*j+n)%5)
-        box(colours[j%5],x+j*.034,y+h/2,z,.032,h,.145)
-        box('Chalk',x+j*.034,y+.037,z+.073,.023,.008,.002)
+        u=x+j*.034
+        m=colours[j%5]
+        box('Chalk',u,y+h/2,z,.028,h-.005,.14)
+        for s in (-1,1):box(m,u+s*.015,y+h/2,z,.002,h,.146)
+        box(m,u,y+h/2,z+.072,.032,h,.007,.003)
+        for t in (.021,h-.021):box('Brass',u,y+t,z+.076,.026,.002,.001)
+        for k in range(3):box('Chalk',u,y+h-.043-k*.005,z+.076,.022-k*.004,.002,.001)
 
 
 def bookcase(key,m,w,d,h):
@@ -125,6 +134,13 @@ def bookcase(key,m,w,d,h):
         if i==4 and w>.6:
             for j in range(2):
                 cyl('Book sage',w*.27-.11*j,depth/2,y+.009,y+.17-.046*j,.048,.029,16)
+    # Recessed pins along the sides hold the adjustable shelves.
+    for s in (-1,1):
+        for z in (.042,depth-.043):
+            for j in range(19):
+                x=s*(w/2-.018)
+                y=.188+.092*j
+                if y<h-.09:rod('Inset',(x,y,z),(x-.001*s,y,z),.0026,count=8)
     if key=='oxberg':
         doors(m,w,d,base,h,2,'panel')
     if key=='hemnesbook':
@@ -149,8 +165,11 @@ def cubes(key,m,w,d,h):
         elif i==0:
             books(x-.12,t,d-.122,5)
         if i==nx-1 and ny>=3:
-            box('Wicker',x,t+sy+.131,d/2,.295,.262,.321,.009)
-            box('Dark stain',x,t+sy+.191,d/2+.161,.08,.022,.003)
+            for sign in (-1,1):
+                box('Wicker',x+sign*.142,t+sy+.131,d/2,.012,.262,.319,.004)
+                box('Wicker',x,t+sy+.131,d/2+sign*.155,.291,.26,.012,.004)
+                box('Light brown',x,t+sy+.257,d/2+sign*.155,.298,.014,.016,.005)
+            box('Dark stain',x,t+sy+.191,d/2+.161,.08,.022,.003,.001)
 
 
 def cupboard(key,m,w,d,h):
@@ -195,6 +214,8 @@ def cupboard(key,m,w,d,h):
             box('Frosted',0,y,depth/2,w-.035,.009,depth-.015)
             if j==1:books(-w/2+.054,y+.005,depth*.54,3)
         doors(m,w,d,base,h,1 if w<.5 else 2,'glass','rail' if h>1.35 else 'knob')
+    elif key=='alexdoor':
+        finger_pull(m,0,(h+base)/2,d-.01,w-.026,h-base-.032,True)
     elif key in ('vihals','tonboard','bestadraw'):
         n=3 if key=='vihals' else 2
         cut=h-.21
@@ -322,7 +343,13 @@ def draw(row):
         frame(m,w,d-.04,base,h-base)
         n={'alex5':5,'helmer':6,'stork5':5,'stork3':3,'vihals6':3,'stall3':3,'trones':1}.get(key,2)
         cols=2 if key in ('stall4','vihals6') else 1
-        drawers(m,w,d,base+.006,h-.016,n,cols,'bar' if key=='helmer' else None if key=='eketdraw' else 'slot')
+        if key=='alex5':
+            # Two shallow top drawers over three deeper drawers.
+            split=base+.006+(h-base-.022)*.31
+            drawers(m,w,d,base+.006,split,2)
+            drawers(m,w,d,split,h-.016,3)
+        else:
+            drawers(m,w,d,base+.006,h-.016,n,cols,'bar' if key=='helmer' else None if key=='eketdraw' else 'slot')
     else:cupboard(key,m,w,d,h)
 
 

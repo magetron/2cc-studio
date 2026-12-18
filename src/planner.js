@@ -20,8 +20,22 @@ function dimensions(it){
  const m=library[it.key];
  return {w:it.w??m.w,d:it.d??m.d,h:it.h??m.h};
 }
+// Earlier saves bundled everything in the study under one desk transform.
+// Expand that transform exactly once so later edits can move each part freely.
+function separateStudy(list){
+ for(const desk of [...list]){
+   if(!/^work:[012]$/.test(desk.key))continue;
+   const i=desk.key.split(':')[1],{turn:[c,s],move:[x,z]}=pose(desk);
+   for(const slot of ['studyChair','studyRug',...(i==='0'?['studyBench']:[])]){
+     const key=slot+':'+min(1,+i),m=library[key];
+     const v=m.z-(i==='2'&&slot==='studyChair'?.18:0);
+     if(list.length<MAX_PIECES)list.push(makePiece(key,x+c*m.x-s*v,z+s*m.x+c*v,desk.a,slot));
+   }
+ }
+ return list;
+}
 function initialLayout(picks){
- return slots.flatMap((slot,i)=>picks[i]<0?[]:[makePiece(slot+':'+picks[i],null,null,0,slot)]);
+ return separateStudy(slots.flatMap((slot,i)=>picks[i]<0?[]:[makePiece(slot+':'+picks[i],null,null,0,slot)]));
 }
 function nordic(){return __OPENING__}
 function corners({x,z,w,d,a=0}){
@@ -63,7 +77,21 @@ function inFlat(x,z){
  return inside;
 }
 const fixtures=bounds.map(([l,t,r,b,k])=>({x:(l+r)/2,z:(t+b)/2,w:r-l,d:b-t,a:0,k}));
-const isRug=p=>p.key.startsWith('rug:');
+const isRug=p=>p.key.startsWith('rug:')||p.key.startsWith('studyRug:')||library[p.key].category==='Rugs';
+// Compress the pile under small items entirely supported by a rug. Leave
+// straddling items on the floor so legs on bare boards never hover.
+function rugLift(it){
+ if(!it||isRug(it))return 0;
+ let h=0;
+ for(const rug of pieces){
+   if(!isRug(rug))continue;
+   const b=footprints(rug)[0];
+   if(separation(b,it.x,it.z)>=0)continue;
+   if(footprints(it).every(p=>corners({...p,w:p.w*.86,d:p.d*.86}).every(([x,z])=>separation(b,x,z)<0)))
+     h=max(h,dimensions(rug).h*.8);
+ }
+ return h;
+}
 // The living room and kitchen are one open space. split.z is where the kitchen ends, measured
 // down the sink wall from the window wall; split.open treats the whole space as one room.
 let split={open:false,z:2.88};
@@ -117,6 +145,11 @@ function vacant(it,list,storage,decor,radius=3){
    }
  }
  return null;
+}
+function dressingLayer(it){
+ if(!styled||it.w)return null;
+ if(it.key==='bed:0'&&it.madeUp)return 'dress:bed:0';
+ return it.key.startsWith('stock:')?'dress:'+it.key.slice(6):null;
 }
 function pose(it){
  if(!it)return {move:[0,0],turn:[1,0],size:[1,1,1]};

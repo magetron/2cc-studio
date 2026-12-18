@@ -49,33 +49,32 @@ function stockStorage(key){
  const [x0,z0,x1,z1]=roomBox(room);
  return alongWall(key,room,activeFurniture?pieces:[])||makePiece(key,(x0+x1)/2,(z0+z1)/2);
 }
-function storageTrial(key){
+function storageTrial(key,target=storeTarget,piece=current){
  const m=library[key];
- if(storeTarget==='add'){
+ if(target==='add'){
    const p=alongWall(key,studioRoom,activeFurniture?pieces:[]);
    return p?{p}:{error:'No clear wall found'};
  }
- if(storeTarget==='piece'){
-   const p=swapPose(current,key);
-   p.replaces=current.replaces;
-   const niche=niches[current.replaces];
+ if(target==='piece'){
+   const p=swapPose(piece,key);
+   p.replaces=piece.replaces;
+   const niche=niches[piece.replaces];
    if(niche&&m.w>niche[3]+.002)return {error:'Too wide for recess'};
    if(niche&&m.d>niche[4]+.002)return {error:'Too deep for recess'};
-   const error=conflicts(p,pieces.filter(q=>q!==current),storage,decor);
+   const error=conflicts(p,pieces.filter(q=>q!==piece),storage,decor);
    return {p,error};
  }
- const [x,z,a,width,depth]=niches[storeTarget];
+ const [x,z,a,width,depth]=niches[target];
  if(m.w>width+.002)return {error:'Too wide for recess'};
  if(m.d>depth+.002)return {error:'Too deep for recess'};
  const p=atBack(key,x,z,a);
- p.replaces=storeTarget;
- const error=conflicts(p,pieces.filter(q=>q.replaces!==storeTarget),storage,decor,storeTarget);
+ p.replaces=target;
+ const error=conflicts(p,pieces.filter(q=>q.replaces!==target),storage,decor,target);
  return {p,error};
 }
-function chooseStorage(key){
- const {p,error}=storageTrial(key);
+function chooseStorage(key,slot=storeTarget){
+ const {p,error}=storageTrial(key,slot);
  if(error)return toast(error);
- const slot=storeTarget;
  const old=slot==='piece'?current:slot==='add'?null:pieces.find(q=>q.replaces===slot);
  if(!old&&pieces.length>=MAX_PIECES)return toast('Remove a piece before adding another.');
  if(!activeFurniture&&slot==='add'){

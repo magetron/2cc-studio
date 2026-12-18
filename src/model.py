@@ -1,6 +1,7 @@
 """The flat. Plan axes match the estate agent's floor plan with its kitchen at the top."""
 from geometry import sheet, cross, unit, diff, leaf, bedlinen, pillow, group, solid, mat, box, block, cyl, rod, face, pi, sin, cos
 from math import atan, hypot
+import listing
 
 H=2.36
 SLOPE=.235
@@ -22,7 +23,7 @@ mat('Slab','948779')
 mat('Glazing','cde1e5',3)
 mat('Porcelain','d2bfab',4)
 mat('Ceramic','fcfbf7')
-mat('Cabinets','d2c3b3',5)
+mat('Cabinets','c7afa0',5,0,.235)
 mat('Quartz','f8f3eb',6)
 mat('Splashback','e3d8c8',7)
 mat('Worktop','f3f1ec',6)
@@ -37,7 +38,8 @@ mat('Brass','c59650',8,.68,.28)
 mat('Ink','282829')
 mat('Black oak','393535',10)
 mat('Linen','ded3c4',11)
-mat('Upholstery','aba5a2',11)
+mat('Upholstery','99959e',11)
+mat('Gallery canvas','f3ece3',29)
 mat('Cushion','c5bbb4',11)
 mat('Piping','948885',11)
 mat('Moss','71785b',11)
@@ -48,15 +50,16 @@ mat('Chalk','fcfaf3',11)
 mat('Throw','b1a299',11)
 mat('Rug','cbbfb3',12)
 mat('Oak','bc8b5f',10)
+mat('Light ash','e1c79d',10)
 mat('White doors','f4efe6')
-mat('Royal','365693')
+mat('Royal','185199',16,.16,.21)
 mat('Terracotta','b46045')
 mat('Blue ink','254454')
 mat('Light','fff4d9',13)
 mat('Mirror','bec9c9',14)
 mat('Screen','c8dfdf',15)
 mat('Trim','e5dfd4')
-mat('Sage velvet','7d907e',11)
+mat('Sage velvet','62715c',11)
 mat('Bed base','dcd8d0',11)
 
 def prism(m,pts,low,high):
@@ -219,6 +222,10 @@ def cupboard(label,x,z,w,d,n,turn=0,h=2.325,layer='storage'):
         box('White doors',mid,h/2+.02,d-.012,w/n-.007,h-.09,.027,.004)
         p=mid+(w/n/2-.045)*(1 if j%2==0 else -1)
         box('Ink',p,1.07,d+.016,.018,.106,.028,.004)
+        if layer=='fit:wardrobe:listed':
+            for s in (-1,1):
+                box('White doors',mid+s*(w/n-.066)/2,h/2+.02,d+.005,.055,h-.094,.009,.003)
+                box('White doors',mid,h/2+.02+s*(h/2-.083),d+.005,w/n-.12,.064,.009,.003)
     box('Joinery',w/2,.025,d-.038,w-.01,.05,.028)
 
 cupboard('Main | four-door wardrobe',6.645,6.125,1.948,.617,4,pi,layer='fit:wardrobe:listed')
@@ -241,7 +248,7 @@ for sign in (-1,1):
         phase=pi*2*(6.7*u+.049*sin(v*5+u*8)+.045*v*sign)
         x=sign*(.746+.397*u+(.165*u-.076)*max(0,v)**2.4+.011*sin(7*v+u*5))
         z=.167+(.033+.017*v)*sin(phase)+.012*cos(2*phase+v*3)+.021*v+.018*sin(6*v+8*u)
-        return x,2.201-2.158*v+.007*v*sin(phase+.6),z
+        return x,2.201-1.592*v+.006*v*sin(phase+.6),z
     cloth=[]
     for j in range(22):
         row=[]
@@ -263,7 +270,7 @@ for sign in (-1,1):
 # Kitchen. Corner cut to follow the facade rather than squaring the room.
 group('Kitchen | sink return','fixed')
 solid(0,.12,.61,2.40)
-block('Shadow',.01,.17,.53,2.38,.0,.13)
+block('Kitchen plinth',.01,.17,.53,2.38,.0,.13)
 block('Cabinets',.005,.155,.55,2.39,.12,.711)
 for a,b in [(.155,1.373),(1.78,2.39)]:block('Cabinets',.005,a,.55,b,.711,.877)
 for i in range(3):
@@ -293,8 +300,6 @@ def tap(x,z,y,reach=.20):
     cyl('Chrome',x,z,y,y+.22,.016)
     cyl('Chrome',x,z,y-.007,y+.009,.029,.024)
     cyl('Chrome',x,z,y+.01,y+.095,.022)
-    rod('Chrome',(x,y+.058,z),(x,y+.058,z+.041),.018)
-    rod('Chrome',(x,y+.058,z+.036),(x+.024,y+.13,z+.036),.006)
     for i in range(28):
         def q(t):
             return (x+reach*.5*(1-cos(t)),y+.22+reach*.5*sin(t),z)
@@ -302,6 +307,12 @@ def tap(x,z,y,reach=.20):
     cyl('Chrome',x+reach,z,y+.17,y+.22,.018)
 group('Kitchen | tap','fit:tap:listed')
 tap(.074,1.565,.92)
+# A bridge-style tap with separate hot and cold levers sits in front of the ledge.
+for s in (-1,1):
+    z=1.565+.049*s
+    cyl('Chrome',.074,z,.917,.969,.013)
+    cyl('Chrome',.074,z,.969,1.032,.005)
+    rod('Chrome',(.074,.96,z),(.074,.96,1.565),.009)
 group('Kitchen | tiles and ledge','upper')
 block('Splashback',.001,.16,.018,2.42,.915,1.394)
 for x,z in [(.111,.87),(.147,.93)]:
@@ -309,7 +320,7 @@ for x,z in [(.111,.87),(.147,.93)]:
 group('Kitchen | open shelf','fit:kshelf:listed')
 box('Joinery',.105,1.64,1.565,.206,.042,1.34,.006)
 group('Kitchen | hob and drawers','fixed',(0,0),A)
-block('Shadow',.65,.02,2.345,.52,0,.127)
+block('Kitchen plinth',.65,.02,2.345,.52,0,.127)
 block('Cabinets',.65,.005,2.345,.56,.12,.88)
 block('Worktop',.68,0,2.345,.62,.878,.913)
 for i in range(8):
@@ -318,6 +329,7 @@ for i in range(3):
     box('Cabinets',.936+i*.56,.50,.578,.553,.744,.032,.004)
 for h in [.503,.692]:
     box('Shadow',1.496,h,.595,.55,.009,.003)
+    box('Chrome',1.496,h-.009,.602,.53,.012,.017,.003)
 box('Glass',1.50,.924,.315,.586,.022,.5,.008)
 for x in [1.36,1.64]:
     for z in [.21,.432]:
@@ -325,18 +337,27 @@ for x in [1.36,1.64]:
         cyl('Glass',x,z,.937,.938,.084)
 group('Kitchen | splashback','upper',(0,0),A)
 block('Splashback',.65,.002,2.343,.02,.917,1.74)
-group('Kitchen | wall units','upper',(0,0),A)
+listing.kitchen_tools()
 for i in range(4):
+    # Keep each under-cabinet light's sampling area directly under its own unit.
+    group('Kitchen | wall unit '+str(i+1),'upper',(0,0),A)
     x=.565+.445*i
     y=1.76 if i==2 else 1.475
     block('Cabinets',x,0,x+.441,.319,y,2.34)
     box('Cabinets',x+.22,(y+2.34)/2,.332,.433,2.329-y,.026,.005)
     box('Chrome',x+.22,y+.025,.354,.375,.009,.022)
+    if i==2:
+        box('Rack',x+.22,y-.013,.176,.436,.027,.288,.005)
+        for j in range(21):
+            box('Oven',x+.044+j*.0175,y-.028,.178,.009,.002,.213)
+    if i in (1,3):
+        box('Rack',x+.22,y-.006,.226,.31,.013,.075,.005)
+        box('Light',x+.22,y-.015,.226,.289,.007,.056,.003)
 group('Kitchen | oven and fridge','tall',(0,0),A)
 for x in (2.345,2.945):
     # Narrow strips keep the axis-aligned blockers close to the angled fronts.
     for i in range(4): solid(x+i*.1505,.02,x+(i+1)*.1505,.609)
-    block('Shadow',x,.015,x+.598,.56,0,.11)
+    block('Kitchen plinth',x,.015,x+.598,.56,0,.11)
     block('Cabinets',x,.009,x+.598,.599 if x>2.9 else .121,.11,2.343)
     if x<2.9:
         for a,b in [(x,x+.053),(x+.545,x+.598)]:
@@ -344,8 +365,9 @@ for x in (2.345,2.945):
         for low,high in [(.11,.69),(1.64,2.343)]:
             block('Cabinets',x+.053,.121,x+.545,.599,low,high)
     for bottom,top in ([(.11,.68),(.69,1.22),(1.23,1.64),(1.65,2.34)] if x<2.9 else [(.11,.784),(.791,2.34)]):
-        appliance=bottom in (.69,1.23)
-        if not appliance:
+        if bottom==1.23:
+            listing.microwave(x+.3,bottom,top)
+        elif bottom!=.69:
             box('Cabinets',x+.3,(bottom+top)/2,.614,.589,top-bottom,.031,.003)
         else:
             # An open cavity behind a single smoked pane. The handle, dials and
@@ -369,7 +391,7 @@ for x in (2.345,2.945):
                 a=j*pi/12
                 rod('Oven',(cx+.027*cos(a),centre+.027*sin(a),.182),
                     (cx+.072*cos(a),centre+.072*sin(a),.182),.003,count=6)
-            for t in ([.19,.57] if bottom<1 else [.36]):
+            for t in (.19,.57):
                 h=low+(high-low)*t
                 for z in (.211,.551):rod('Rack',(cx-.223,h,z),(cx+.223,h,z),.004,count=10)
                 for j in range(-7,8):
@@ -392,7 +414,9 @@ for x in (2.345,2.945):
                     box('Oven',u+.032*sin(t),top-.047+.032*cos(t),.63,.003,.003,.001)
             box('Chrome',x+.3,top-.121,.683,.498,.022,.026,.009)
             box('Chrome',x+.3,bottom+.031,.644,.046,.008,.002,.001)
-box('Chrome',3.235,.056,.569,.467,.084,.026)
+box('Rack',3.235,.056,.569,.467,.084,.026)
+for i in range(38):
+    box('Ink',3.013+.012*i,.056,.583,.007,.059,.003)
 group('Kitchen | end panel','tall')
 prism('Cabinets',[(3.545*cos(A),3.545*sin(A)),(3.48,.82),(3.48,1.437),(3.545*cos(A)-.62*sin(A),3.545*sin(A)+.62*cos(A))],.005,2.344)
 # The configurable shower room is assembled in bathroom.py.
@@ -426,16 +450,17 @@ def plant(x,z,y,h,r=.108):
         if j%2==0:
             leaf('Leaf',u,t,v,a+1.35,h*.21,h*.068,h*.093,h*.044)
 
-def abstract(x,y,z,w,h):
+def abstract(x,y,z,w,h,painted=False):
     box('Black oak',x,y,z,w,h,.04)
-    box('Chalk',x,y,z+.023,w-.036,h-.036,.012)
-    for colour,u,v,r in [('Terracotta',-.18,.17,.16),('Blue ink',.12,-.1,.205),('Olive',-.18,-.22,.097)]:
-        rod(colour,(x+w*u,y+v*h,z+.03),(x+w*u,y+v*h,z+.035),r*min(w,h),count=88)
-    box('Ink',x,y-.04*h,z+.037,w*.53,.015,.006)
+    box('Gallery canvas' if painted else 'Chalk',x,y,z+.023,w-.036,h-.036,.012)
+    if not painted:
+        for colour,u,v,r in [('Terracotta',-.18,.17,.16),('Blue ink',.12,-.1,.205),('Olive',-.18,-.22,.097)]:
+            rod(colour,(x+w*u,y+v*h,z+.03),(x+w*u,y+v*h,z+.035),r*min(w,h),count=88)
+        box('Ink',x,y-.04*h,z+.037,w*.53,.015,.006)
+        box('Ink',x+.05*w,y+.04*h,z+.038,.013,h*.64,.006)
     for side in (-1,1):
         box('Black oak',x+side*(w/2-.005),y,z+.029,.01,h,.022,.002)
         box('Black oak',x,y+side*(h/2-.005),z+.029,w,.01,.022,.002)
-    box('Ink',x+.05*w,y+.04*h,z+.038,.013,h*.64,.006)
 
 # Living room, freestanding seating
 for j,(label,w,d,m,panels) in enumerate([
@@ -448,6 +473,10 @@ for j,(label,w,d,m,panels) in enumerate([
     option('seat','Seating',label)
     for x in ([.83,1.93] if j==4 else [1.41]):
         z=2.91+d/2
+        if j==0:
+            solid(x-w/2,z-d/2,x+w/2,z+d/2)
+            listing.sofa(x,z,w,d)
+            continue
         legs(x,z,w-.18,d-.18,.17,'Oak' if j in (1,4) else 'Ink',.035,.03)
         solid(x-w/2,z-d/2,x+w/2,z+d/2)
         box(m,x,.247,z,w,.229,d,.056)
@@ -466,23 +495,18 @@ for j,(label,w,d,m,panels) in enumerate([
             box(['Chalk','Terracotta','Linen','Olive'][j],x-w/2+.375,.639,z+.031,.39,.369,.181,.077,-.31)
             box('Chalk',x+w/2-.375,.639,z+.045,.37,.347,.17,.068,-.24)
 
+# The second listing photograph shows the sofa with its green cover removed.
+option('seat','Seating','Grey two-seat uncovered · 188 × 90')
+solid(.47,2.91,2.35,3.81)
+listing.sofa(1.41,3.36,1.88,.90,covered=False)
+
 # Dining options occupy the strip between the back of the sofa and the kitchen.
 for j,label in enumerate(['Breakfast bar · 148 × 46','Oak round · Ø 88','Bistro pair · Ø 72','Drop-leaf · 100 × 58']):
     option('dine','Dining',label)
     if j==0:
-        box('Quartz',1.345,1.035,2.637,1.48,.045,.46,.013)
-        box('Brass',1.345,.991,2.637,1.469,.05,.448)
-        legs(1.345,2.637,1.40,.392,1.0,'Brass',.024)
+        listing.bar()
         solid(.605,2.41,2.085,2.87)
-        for x in [.865,1.345,1.825]:
-            legs(x,2.16,.22,.22,.692,'Brass',.015,.063)
-            box('Brass',x,.256,2.005,.303,.016,.017)
-            cyl('Brass',x,2.16,.68,.715,.182)
-            cyl('Chalk',x,2.16,.708,.768,.181,.172)
-            solid(x-.16,2,x+.16,2.32)
-        for x in [.91,1.77]:
-            cyl('Piping',x,2.65,1.058,1.064,.169)
-            cyl('Oak',x,2.65,1.064,1.084,.119,.126)
+        for x in [.865,1.345,1.825]:solid(x-.16,2,x+.16,2.32)
     else:
         x,z=1.45,2.26
         r=.44 if j==1 else .36
@@ -506,12 +530,7 @@ for j,label in enumerate(['Stone & steel · 96 × 50','Low oak · Ø 68','Nestin
     option('table','Coffee table',label)
     x,z=1.46,4.55
     if j==0:
-        legs(x,z,.932,.478,.404,'Ink',.014,y=.064)
-        box('Ink',x,.068,z,.952,.034,.493)
-        box('Quartz',x,.416,z,.96,.033,.50,.008)
-        box('Ink',x,.393,z,.956,.017,.496)
-        for u in [x-.225,x+.225]:
-            for i in range(3):box('Cushion',u,.13+.085*i,z,.396,.098,.417,.043)
+        listing.coffee_table(x,z)
         solid(.98,4.30,1.94,4.8)
     elif j==1:
         cyl('Oak',x,z,.319,.362,.34,None,48)
@@ -531,6 +550,9 @@ for j,label in enumerate(['Stone & steel · 96 × 50','Low oak · Ø 68','Nestin
 
 for label,w,d,m in [('Patterned · 170 × 210',1.7,2.10,'Rug'),('Wool · 200 × 240',2,2.40,'Wool'),('Olive · 150 × 200',1.5,2,'Olive')]:
     option('rug','Living rug',label)
+    if m=='Rug':
+        box('Antique rug',1.407,.008,4.187,w,.016,d,.007)
+        continue
     box(m,1.407,.008,4.187,w,.016,d,.007)
     for s in (-1,1):
         for i in range(2):
@@ -542,6 +564,13 @@ for j,label in enumerate(['White console · 176 × 36','Low oak · 152 × 38','F
     d=[.36,.38,.25][j]
     if j<2:
         legs(1.38,6.11-d/2,w-.12,d-.1,.12,m,.025)
+        if j==0:
+            box('Joinery',1.38,.443,5.93,1.764,.026,.362,.003)
+            box('Oak',.789,.483,5.94,.268,.056,.16,.003)
+            for i in range(5):
+                box(['Linen','Terracotta','Ink','Olive','Chalk'][i],.714+i*.038,.538,5.96,.034,.092+.015*sin(i),.078,.004,.29)
+            cyl('Oak',2.021,5.954,.456,.469,.078,.092,36)
+            box('Ink',2.04,.477,5.95,.108,.019,.042,.005)
         box(m,1.38,.257,6.11-d/2,w,.348,d,.008)
         for k in range(3):
             for i in range(3 if k==1 else 1):
@@ -550,39 +579,41 @@ for j,label in enumerate(['White console · 176 × 36','Low oak · 152 × 38','F
     solid(1.38-w/2,6.11-d,1.38+w/2,6.11)
 group('Living | television','highDecor')
 box('Ink',1.38,1.305,6.064,1.53,.875,.073,.017)
-box('Glass',1.38,1.305,6.023,1.505,.85,.015,.006)
+box('TV panel',1.38,1.305,6.023,1.505,.85,.015,.006)
 group('Living | art','highDecor',(3.48,3.35),pi/2)
-abstract(0,1.467,.025,1.31,1.03)
+abstract(0,1.467,.025,1.31,1.03,painted=True)
 group('Living | oak shelves','fit:shelves:listed')
 solid(.037,5.62,.438,6.08)
-for y in [.112,.407,.701,.995,1.29]:
-    box('Oak',.24,y,5.886,.397,.026,.403)
-for i in [-1,1]:
-    for j in [-1,1]:
-        rod('Oak',(.24+.19*i,.006,5.886+.193*j),(.24+.171*i,1.37,5.886+.156*j),.017,count=8)
-for i in range(6):
-    box(['Terracotta','Blue ink','Chalk','Moss'][i%4],.116+i*.045,.48+.028*(i%3),5.86,.041,.12+.056*(i%3),.175)
-plant(.225,5.874,1.303,.26,.069)
-group('Living | plant stand','fit:plantstand:listed')
-legs(.285,5.28,.22,.23,.559,'Brass',.012)
-cyl('Brass',.285,5.28,.54,.57,.18)
-plant(.285,5.28,.57,.466)
-solid(.095,5.08,.462,5.476)
+listing.bookshelf()
+# The second listing places the planter further along the radiator, near the armrest.
+for variant,shift in [('listed',0),('window',-1.09)]:
+    group('Living | plant stand','fit:plantstand:'+variant,(0,shift))
+    legs(.285,5.28,.22,.23,.559,'Brass',.012)
+    cyl('Brass',.285,5.28,.54,.57,.18)
+    listing.monstera(.285,5.28,.57)
+    cyl('Brass',.285,5.28,.068,.083,.165)
+    for k in range(3):
+        a=k*2*pi/3
+        cyl('Ink',.285+.129*cos(a),5.28+.129*sin(a),.003,.073,.018)
+    solid(.095,5.08,.462,5.476)
+    # Narrow ash bench in front of the radiator, alongside the sofa.
+    box('Light ash',.275,.428,4.551,.234,.033,.918,.015)
+    for a in (-1,1):
+        for b in (-1,1):
+            rod('Light ash',(.275+.098*a,.004,4.551+.431*b),(.275+.08*a,.416,4.551+.384*b),.013,.018,20)
+        rod('Light ash',(.275+.085*a,.339,4.167),(.275+.085*a,.339,4.935),.012)
+    solid(.158,4.092,.392,5.01)
 group('Living | trailing plants','highDecor')
 box('Joinery',.091,1.866,5.58,.179,.033,.931)
-plant(.108,5.31,1.883,.19,.066)
+listing.trailing_ivy(.108,5.244,1.883)
+listing.shelf_reeds(5.651,1.883)
 for j in range(2):
     cyl('Oak',.132,1.052+.164*j,.913,.924,.062)
     cyl('Ceramic',.132,1.052+.164*j,.924,1.115-j*.04,.061)
     cyl('Oak',.132,1.052+.164*j,1.115-j*.04,1.133-j*.04,.063)
 group('Kitchen | open shelf','fit:kshelf:listed')
-plant(.099,1.31,1.661,.27,.065)
-for j in range(6):
-    t=.066+.008*(j%3)
-    box(['Oak','Blue ink','Linen','Terracotta','Olive','Chalk'][j],.116,1.661+t,1.62+j*.044,.13,2*t,.04,.002)
-    box('Brass',.182,1.688,1.62+j*.044,.002,.007,.03)
-for j in range(3):
-    cyl('Ceramic',.103,2.051,1.661+.022*j,1.709+.022*j,.051,.084)
+plant(.099,1.99,1.661,.209,.065)
+for z in (1.311,1.653):listing.shelf_reeds(z,1.661)
 
 
 # Main room. Pillow end faces the wall beside the dressing room.
@@ -593,6 +624,19 @@ for j,(label,w,d,m) in enumerate([
     ('Large king · 180 × 200',1.80,2.00,'Blue ink')]):
     option('bed','Main bed',label,(6.622,2.856+w/2),pi/2)
     solid(-w/2-.033,0,w/2+.033,d+.097)
+    if j==0:
+        listing.mattress(w,d)
+        # A separate layer in the bed's local axes keeps the listing's bare
+        # mattress intact. The editor can dress it after moving the bed.
+        group('Styling | King linen','dress:bed:0',(6.622,2.856+w/2),pi/2)
+        bedlinen('Chalk',w+.092,.515,d+.094,.656,.27,.070)
+        bedlinen('Linen',w+.112,.563,.811,.683,.17,.075,compact=True)
+        for s in (-1,1):
+            pillow('Chalk',s*.365,.787,.303,.68,.425,.204,-.32,.033*s)
+            pillow('Linen',s*.347,.735,.478,.65,.345,.169,-.38,-.034*s)
+        pillow('Moss',.02,.807,.642,.53,.261,.162,-.24,-.039)
+        bedlinen('Throw',w+.139,d-.525,d-.097,.692,.324,.083,throw=True)
+        continue
     box(m,0,.553,.045,w+.077,1.091,.09,.044)
     if j==2:
         for i in range(19):
@@ -612,19 +656,12 @@ for j,(label,w,d,m) in enumerate([
 option('bedside','Bedside table','Black bedside · 38 × 38',(6.622,3.606),pi/2)
 u=1.033
 solid(u-.191,.008,u+.191,.38)
-box('Black oak',u,.26,.201,.376,.50,.379,.013)
-for b in [.146,.385]:
-    box('Black oak',u,b,.396,.363,.225,.019,.006)
-    box('Chrome',u,b,.411,.088,.012,.013)
-cyl('Royal',u,.21,.511,.538,.086)
-cyl('Royal',u,.21,.538,.804,.018)
-cyl('Royal',u,.21,.739,.766,.131)
-cyl('Royal',u,.21,.766,.831,.131,.098)
-cyl('Royal',u,.21,.831,.853,.098,.042)
+listing.bedside(u)
 
 for i,(x,z,s) in enumerate([(6.63,3.535,-1),(3.65,2.682,1)]):
     group('Main | wall sconces','fit:sconces:listed'+(':twin' if i else ''))
-    rod('Ink',(x,1.52,z),(x+.15*s,1.52,z),.015)
+    rod('Ink',(x-.018*s,1.52,z),(x+.012*s,1.52,z),.056,count=36)
+    rod('Ink',(x,1.52,z),(x+.15*s,1.52,z),.011)
     cyl('Ink',x+.15*s,z,1.52,1.703,.011)
     cyl('Light',x+.15*s,z,1.67,1.826,.091,.057)
 group('Main | artwork','highDecor',(3.63,3.875),-pi/2)
@@ -653,15 +690,25 @@ for j,(label,w,d) in enumerate([
         for s in [-1,1]:
             u=x+s*(w/2-.104)
             box('Joinery' if j==0 else 'Ink',u,.377,z,.063,.697,.12)
-            box('Ink',u,.037,z,.085,.05,d-.025,.017)
+            box('Joinery' if j==0 else 'Ink',u,.037,z,.085,.05,d-.025,.017)
         solid(x-w/2,z-d/2,x+w/2,z+d/2)
         box('Ink',x,.991,9.024,.038,.454,.039)
         box('Ink',x,1.32,8.973,.86 if j!=1 else .59,.378,.048,.019)
         box('Glass',x,1.32,8.944,.84 if j!=1 else .575,.352,.017,.008)
         box('Ink',x,.774,z-.106,.37,.02,.136,.009)
         u=1.531
-        v=9.134-d-.327
+        if j==2:continue  # Use the same black chair and wool rug as the writing desk.
+        v=9.134-d-(.327 if j==0 else .407)
+        option('studyChair','Study chair','Graphite swivel chair' if j==0 else 'Black swivel chair')
         solid(u-.287,v-.263,u+.287,v+.253)
+        if j==0:
+            listing.study_chair(u,v)
+            option('studyRug','Study rug','Diamond weave · 147 × 182')
+            box('Diamond rug',1.41,.007,7.74,1.47,.013,1.82,.006)
+            option('studyBench','Window seat','Upholstered daybed · 70 × 129')
+            solid(.037,6.36,.74,7.652)
+            listing.daybed()
+            continue
         cyl('Ink',u,v,.063,.438,.047)
         for i in range(5):
             a=i*2*pi/5
@@ -670,13 +717,8 @@ for j,(label,w,d) in enumerate([
         box('Ink',u,.473,v,.514,.116,.496,.053)
         box('Black oak',u,.812,v-.219,.474,.736,.125,.06,-.145)
         for s in (-1,1):box('Ink',u+s*.263,.637,v,.054,.059,.318,.025)
+        option('studyRug','Study rug','Neutral wool · 147 × 182')
         box('Rug',1.41,.007,7.74,1.47,.013,1.82,.006)
-        if j==0:
-            solid(.037,6.36,.74,7.652)
-            box('Linen',.394,.179,7.017,.715,.333,1.32,.096)
-            box('Olive',.395,.337,7.021,.733,.067,1.281,.031)
-            for i in range(6):
-                box('Olive',.395,.253,6.566+i*.18,.734,.15,.137,.039)
     else:
         x=.648+w/2
         solid(x-w/2,7.14,x+w/2,9.136)

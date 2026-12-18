@@ -1,6 +1,7 @@
 """Run with Python 3.10+ to regenerate both standalone outputs."""
 import json, base64, gzip
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 import geometry
 import model
 import styling
@@ -11,6 +12,8 @@ import fittings
 import storage
 from catalogue import catalogue
 from thumbnails import render, swatch
+
+styling.dress_cabinets()
 
 src = Path(__file__).resolve().parent
 root = src.parent
@@ -40,10 +43,16 @@ for key,options in model.choices.items():
         xs,ys,zs=zip(*points)
         pivot=((min(xs)+max(xs))/2,(min(zs)+max(zs))/2)
         if key=='dine': pivot=(1.345,2.637) if i==0 else (1.45,2.26)
+        if key=='studyChair':
+            # The gas lift is the rotation axis, slightly ahead of the chair's bounding centre.
+            centre=pivot
+            pivot=(1.531,9.134-[.64+.327,.52+.407][i])
         if key=='work' and i<3: pivot=(1.514 if i==2 else 1.535,9.134-[.64,.52,.7][i]/2)
         catalogue[layer]=dict(name=label.split(' · ')[0],finish=options['title'],category='Original',
             x=round(pivot[0],4),z=round(pivot[1],4),w=round(max(xs)-min(xs),3),
             h=round(max(ys),3),d=round(max(zs)-min(zs),3),thumb=render(layer))
+        if key=='studyChair':
+            catalogue[layer]['centreOffset']=[round(a-b,5) for a,b in zip(centre,pivot)]
 # Both exports start with exactly the same pieces, placements and finishes.
 def placed(key, x=None, z=None, a=0, slot=None):
     spec=catalogue[key]
@@ -57,7 +66,8 @@ opening=[
     placed('stock:chair',.90,2.14,-90),placed('stock:chair',2.70,2.14,90),
     placed('stock:sage',1.41,3.405,slot='seat'),
     placed('stock:stockholm',1.43,4.64,slot='table'),placed('stock:tray',2.63,3.43),
-    placed('bedside:0',slot='bedside')
+    placed('bedside:0',slot='bedside'),placed('studyChair:1',slot='studyChair'),
+    placed('studyRug:1',slot='studyRug')
 ]
 bath_opening=dict(bathroom.listed)
 for slot,items in bathroom.options.items():
@@ -71,7 +81,8 @@ for slot in fittings.slots.values():
         elif spec['key']!='off':
             spec['thumb']=render(spec['layer'],spec.get('turn',0))
 raw = geometry.glb()
-html=read('viewer.html').replace('/*SHADERS*/',read('shaders.js')).replace('/*APP*/',read('planner.js')+'\n'+read('viewer.js')+'\n'+read('pathtrace.js')+'\n'+read('bathroom.js')+'\n'+read('rooms.js')+'\n'+read('storage.js')+'\n'+read('layouts.js')+'\n'+read('studio.js'))
+scripts = ('planner','viewer','pathtrace','bathroom','rooms','storage','layouts','ideas','cabinets','studio')
+html=read('viewer.html').replace('/*SHADERS*/',read('shaders.js')).replace('/*APP*/','\n'.join(read(name+'.js') for name in scripts))
 html=html.replace('__BATH__',json.dumps(bathroom.options,separators=(',',':')))
 html=html.replace('__BATHLISTED__',json.dumps(bathroom.listed,separators=(',',':')))
 html=html.replace('__FIT__',json.dumps(fittings.slots,separators=(',',':')))
@@ -122,7 +133,18 @@ def export_opening():
     return geometry.glb()
 
 standalone=export_opening()
-(root/'index.html').write_text(html,encoding='utf-8')
-(root/'studio.glb').write_bytes(standalone)
+# Write each output alongside its destination first. An open preview or cloud
+# sync client must never see a truncated file during an in-place rebuild.
+def publish(path,data):
+    with NamedTemporaryFile(dir=path.parent,suffix='.tmp',delete=False) as f:
+        temp=Path(f.name)
+        f.write(data)
+    try:
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+publish(root/'studio.glb',standalone)
+publish(root/'index.html',html.encode('utf-8'))
 print('Plan area %.2f m2 | %d triangles | %d KB offline viewer' %
       (model.AREA,sum(len(v[2]) for v in geometry.meshes.values())//3,len(html)//1024))
