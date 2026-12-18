@@ -1,5 +1,15 @@
 const view=$('view'),overlay=$('overlay'),ctx=overlay.getContext('2d'),mini=$('map').getContext('2d');
+// If the browser takes the 3D context away before the flat has loaded and then gives it
+// back, reload once.
+view.addEventListener('webglcontextlost',e=>e.preventDefault());
+view.addEventListener('webglcontextrestored',()=>{
+ if(startError&&!sessionStorage.getItem('2cc.glRetry')){sessionStorage.setItem('2cc.glRetry','1');location.reload()}
+});
 const gl=view.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true});
+try{
+ const info=gl.getExtension('WEBGL_debug_renderer_info');
+ glChip=gl.getParameter(info?info.UNMASKED_RENDERER_WEBGL:gl.RENDERER)||(gl.isContextLost()?'context already lost when the page opened':'');
+}catch{}
 if(!gl)throw Error('This browser did not give the page 3D graphics (WebGL 2). If the page crashed earlier, close the browser completely, including from the recent apps list, and open the page again.');
 const {sin,cos,min,max,PI,hypot}=Math,clamp=(x,a,b)=>max(a,min(x,b));
 const choices=__CHOICES__;
@@ -341,7 +351,7 @@ async function loadScene(){
      side:sideOf(item.name||'',layer),minY:data.accessors[p.attributes.POSITION].min?.[1]??0});
  }
  for(const p of parts)(byLayer[p.category]??=[]).push(p);
- gl.bindVertexArray(null);sceneReady=true;resize();$('msg').hidden=true;view.style.visibility='';
+ gl.bindVertexArray(null);sceneReady=true;resize();$('msg').hidden=true;view.style.visibility='';sessionStorage.removeItem('2cc.glRetry');
 }
 // A second camera reflected about the plane of the selected mirror.
 const mirrorFbo=gl.createFramebuffer(),mirrorDepth=gl.createRenderbuffer();

@@ -218,5 +218,7 @@ def publish(path,data):
 
 publish(root/'studio.glb',standalone)
 publish(root/'index.html',html.encode('utf-8'))
+# A small page that runs the 3D start-up steps one at a time, for phones that fail.
+publish(root/'gl-check.html',read('gl-check.html').replace('/*SHADERS*/',read('shaders.js')).encode('utf-8'))
 print('Plan area %.2f m2 | %d triangles | %d KB offline viewer' %
       (model.AREA,sum(len(v[2]) for v in geometry.meshes.values())//3,len(html)//1024))

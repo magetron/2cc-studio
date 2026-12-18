@@ -491,17 +491,14 @@ const objects=[[-0.18,-0.1202,-0.1133,-0.0309,"walls"],[-0.1316,-0.1088,-0.0648,
 const $=id=>document.getElementById(id);
 // Show the first error only: later ones are usually its consequences. Name the graphics
 // chip, since most start-up failures depend on it. On a phone the panel gives way to it.
-let startError=null;
+let startError=null;var glChip='';
 function fail(err){
  console.error(err);
  if(startError)return;
  startError=String(err?.message||err);
- let chip='';
- try{
-   const c=$('view').getContext('webgl2'),info=c?.getExtension('WEBGL_debug_renderer_info');
-   chip=c?c.getParameter(info?info.UNMASKED_RENDERER_WEBGL:c.RENDERER):'WebGL 2 unavailable';
- }catch{}
- $('msg').hidden=false;$('msg').textContent=startError+(chip?'\nGraphics: '+chip:'');
+ $('msg').hidden=false;$('msg').textContent=startError+(glChip?'\nGraphics: '+glChip:'')+'\n';
+ const check=document.createElement('a');check.href='gl-check.html';check.textContent='Run the graphics check';
+ $('msg').append(check);
  if(innerWidth<=800||matchMedia('(pointer:coarse)').matches)$('sidebar').hidden=true;
 }
 window.addEventListener('error',ev=>fail(ev.error||ev.message));
@@ -1442,7 +1439,17 @@ function pose(it){
 }
 
 const view=$('view'),overlay=$('overlay'),ctx=overlay.getContext('2d'),mini=$('map').getContext('2d');
+// If the browser takes the 3D context away before the flat has loaded and then gives it
+// back, reload once.
+view.addEventListener('webglcontextlost',e=>e.preventDefault());
+view.addEventListener('webglcontextrestored',()=>{
+ if(startError&&!sessionStorage.getItem('2cc.glRetry')){sessionStorage.setItem('2cc.glRetry','1');location.reload()}
+});
 const gl=view.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true});
+try{
+ const info=gl.getExtension('WEBGL_debug_renderer_info');
+ glChip=gl.getParameter(info?info.UNMASKED_RENDERER_WEBGL:gl.RENDERER)||(gl.isContextLost()?'context already lost when the page opened':'');
+}catch{}
 if(!gl)throw Error('This browser did not give the page 3D graphics (WebGL 2). If the page crashed earlier, close the browser completely, including from the recent apps list, and open the page again.');
 const {sin,cos,min,max,PI,hypot}=Math,clamp=(x,a,b)=>max(a,min(x,b));
 const choices={"seat": {"title": "Seating", "items": ["Grey two-seat \u00b7 188 \u00d7 90", "Oat loveseat \u00b7 155 \u00d7 84", "Olive three-seat \u00b7 214 \u00d7 92", "Ink sofa \u00b7 200 \u00d7 86", "Clay lounge chairs \u00b7 80 \u00d7 80 each", "Chaise sofa \u00b7 208 \u00d7 140", "Grey two-seat uncovered \u00b7 188 \u00d7 90"]}, "dine": {"title": "Dining", "items": ["Breakfast bar \u00b7 148 \u00d7 46", "Oak round \u00b7 \u00d8 88", "Bistro pair \u00b7 \u00d8 72", "Drop-leaf \u00b7 100 \u00d7 58"]}, "table": {"title": "Coffee table", "items": ["Stone & steel \u00b7 96 \u00d7 50", "Low oak \u00b7 \u00d8 68", "Nesting pair \u00b7 \u00d8 52 / 38", "Soft ottoman \u00b7 78 \u00d7 48"]}, "rug": {"title": "Living rug", "items": ["Patterned \u00b7 170 \u00d7 210", "Wool \u00b7 200 \u00d7 240", "Olive \u00b7 150 \u00d7 200"]}, "media": {"title": "Media unit", "items": ["White console \u00b7 176 \u00d7 36", "Low oak \u00b7 152 \u00d7 38", "Floating shelf \u00b7 165 \u00d7 25"]}, "bed": {"title": "Main bed", "items": ["Sage king \u00b7 150 \u00d7 200", "Linen double \u00b7 135 \u00d7 190", "Oak king \u00b7 150 \u00d7 200", "Large king \u00b7 180 \u00d7 200"]}, "bedside": {"title": "Bedside table", "items": ["Black bedside \u00b7 38 \u00d7 38"]}, "work": {"title": "Office / guest room", "items": ["Oak desk \u00b7 158 \u00d7 64", "Writing desk \u00b7 115 \u00d7 52", "Wide desk \u00b7 175 \u00d7 70", "Guest single \u00b7 90 \u00d7 190", "Guest double \u00b7 135 \u00d7 190"]}, "studyChair": {"title": "Study chair", "items": ["Graphite swivel chair", "Black swivel chair"]}, "studyRug": {"title": "Study rug", "items": ["Diamond weave \u00b7 147 \u00d7 182", "Neutral wool \u00b7 147 \u00d7 182"]}, "studyBench": {"title": "Window seat", "items": ["Upholstered daybed \u00b7 70 \u00d7 129"]}};
@@ -1784,7 +1791,7 @@ async function loadScene(){
      side:sideOf(item.name||'',layer),minY:data.accessors[p.attributes.POSITION].min?.[1]??0});
  }
  for(const p of parts)(byLayer[p.category]??=[]).push(p);
- gl.bindVertexArray(null);sceneReady=true;resize();$('msg').hidden=true;view.style.visibility='';
+ gl.bindVertexArray(null);sceneReady=true;resize();$('msg').hidden=true;view.style.visibility='';sessionStorage.removeItem('2cc.glRetry');
 }
 // A second camera reflected about the plane of the selected mirror.
 const mirrorFbo=gl.createFramebuffer(),mirrorDepth=gl.createRenderbuffer();
