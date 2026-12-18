@@ -1377,6 +1377,10 @@ let split={open:false,z:2.88};
 const touchScreen=()=>matchMedia('(pointer:coarse)').matches||innerWidth<=800;
 // Phones, upright or on their side: the panel starts hidden and slides over the view.
 const phoneLayout=()=>innerWidth<=800||matchMedia('(pointer:coarse)').matches&&Math.min(innerWidth,innerHeight)<=600;
+// Phones and iPads skip the path tracer and its light grid: tracing 1.9 million triangles
+// is too much for their graphics chips, and on an iPhone it ended with 3D switched off.
+const lightGraphics=()=>phoneLayout()||/iPhone|iPad|iPod/.test(globalThis.navigator?.userAgent||'')||
+ globalThis.navigator?.platform==='MacIntel'&&navigator.maxTouchPoints>1;
 // Touch wording for the hint line at the foot of the view.
 function touchGuide(){
  if(!touchScreen())return;
@@ -2132,7 +2136,7 @@ function ptSupported(){
    pt.checked=true;
    try{
      let reset=false;try{reset=sessionStorage.getItem('2cc.raster')==='1'}catch{}
-     pt.ok=!reset&&!!gl.getExtension('EXT_color_buffer_float')&&gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS)>=24&&
+     pt.ok=!reset&&!lightGraphics()&&!!gl.getExtension('EXT_color_buffer_float')&&gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS)>=24&&
        !/[?&]raster\b/.test(window.location?.search||'');
      if(pt.ok)ptPrograms();
    }catch(e){console.warn('Path tracing unavailable:',e.message);pt.ok=false}
@@ -3340,11 +3344,17 @@ function ptPresent(light,eye){
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.drawArrays(gl.TRIANGLES,0,3);
  gl.activeTexture(gl.TEXTURE0);
 }
-// If the graphics card resets during a long render, reload in the simpler
-// lighting and keep the current layout.
+// If the graphics card resets, reload in the simpler lighting (no path tracer, no light
+// grid) and keep the current layout. The background bake counts as well as the HD view,
+// otherwise the reload would bake again and reset again. Reload once a session at most.
 view.addEventListener('webglcontextlost',e=>{
  e.preventDefault();
- try{sessionStorage.setItem('2cc.recover',JSON.stringify({state:snapshot(),raster:pt.ok&&hd}))}catch{}
+ let again=false;
+ try{
+   again=sessionStorage.getItem('2cc.lost')==='1';sessionStorage.setItem('2cc.lost','1');
+   sessionStorage.setItem('2cc.recover',JSON.stringify({state:snapshot(),raster:pt.ok}));
+ }catch{}
+ if(again)return fail(Error('The 3D view stopped again. Close the browser fully (swipe it away in the app switcher) and open the page again.'));
  setTimeout(()=>location.reload(),200);
 });
 function ptRecover(){

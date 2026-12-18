@@ -13,7 +13,7 @@ function ptSupported(){
    pt.checked=true;
    try{
      let reset=false;try{reset=sessionStorage.getItem('2cc.raster')==='1'}catch{}
-     pt.ok=!reset&&!!gl.getExtension('EXT_color_buffer_float')&&gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS)>=24&&
+     pt.ok=!reset&&!lightGraphics()&&!!gl.getExtension('EXT_color_buffer_float')&&gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS)>=24&&
        !/[?&]raster\b/.test(window.location?.search||'');
      if(pt.ok)ptPrograms();
    }catch(e){console.warn('Path tracing unavailable:',e.message);pt.ok=false}
@@ -1221,11 +1221,17 @@ function ptPresent(light,eye){
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.drawArrays(gl.TRIANGLES,0,3);
  gl.activeTexture(gl.TEXTURE0);
 }
-// If the graphics card resets during a long render, reload in the simpler
-// lighting and keep the current layout.
+// If the graphics card resets, reload in the simpler lighting (no path tracer, no light
+// grid) and keep the current layout. The background bake counts as well as the HD view,
+// otherwise the reload would bake again and reset again. Reload once a session at most.
 view.addEventListener('webglcontextlost',e=>{
  e.preventDefault();
- try{sessionStorage.setItem('2cc.recover',JSON.stringify({state:snapshot(),raster:pt.ok&&hd}))}catch{}
+ let again=false;
+ try{
+   again=sessionStorage.getItem('2cc.lost')==='1';sessionStorage.setItem('2cc.lost','1');
+   sessionStorage.setItem('2cc.recover',JSON.stringify({state:snapshot(),raster:pt.ok}));
+ }catch{}
+ if(again)return fail(Error('The 3D view stopped again. Close the browser fully (swipe it away in the app switcher) and open the page again.'));
  setTimeout(()=>location.reload(),200);
 });
 function ptRecover(){
